@@ -1,0 +1,32 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "cohivra-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "web"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "cohivra-web-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.NEXT_PUBLIC_SUPABASE_URL='';process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='';require('child_process').spawn('npm run dev -w @cohivra/web -- -p '+(process.env.PORT||3001),{stdio:'inherit',shell:true})"
+      ],
+      "port": 3001
+    },
+    {
+      "name": "cohivra-mobile",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "require('child_process').spawn('npx expo start --go --lan --port 8081 --clear',{cwd:'apps/mobile',stdio:'inherit',shell:true})"
+      ],
+      "port": 8081
+    }
+  ]
+}

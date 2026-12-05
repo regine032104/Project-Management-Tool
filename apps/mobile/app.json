@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Cohivra",
+    "slug": "cohivra",
+    "scheme": "cohivra",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.regine032104.cohivra",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.regine032104.cohivra",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Cohivra uses the microphone to record meetings you choose to record."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cohivra reads only the screenshots you choose to add.",
+          "cameraPermission": false
+        }
+      ],
+      "expo-sharing",
+      "expo-font"
+    ],
+    "platforms": [
+      "ios",
+      "android"
+    ]
+  }
+}

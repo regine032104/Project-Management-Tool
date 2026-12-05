@@ -1,0 +1,26 @@
+{
+  "name": "cohivra",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "web": "npm run dev -w @cohivra/web",
+    "mobile": "npm run start -w @cohivra/mobile",
+    "build:web": "npm run build -w @cohivra/web",
+    "lint": "npm run lint -w @cohivra/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test -w @cohivra/shared -w @cohivra/editor",
+    "test:db": "node supabase/test/rls.test.mjs",
+    "check": "npm run typecheck && npm run lint && npm test && npm run test:db && npm run build:web"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.0",
+    "tsx": "^4.20.0"
+  },
+  "overrides": {
+    "react-native-reanimated": "4.7.1",
+    "react-native-worklets": "0.13.0"
+  }
+}

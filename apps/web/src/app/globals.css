@@ -1,0 +1,331 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: var(--c-canvas);
+  --color-surface: var(--c-surface);
+  --color-sunken: var(--c-sunken);
+  --color-raised: var(--c-raised);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-line: var(--c-line);
+  --color-accent: var(--c-accent);
+  --color-accent-ink: var(--c-accent-ink);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-signal: var(--c-signal);
+  --color-signal-soft: var(--c-signal-soft);
+  --color-danger: var(--c-danger);
+  --color-danger-soft: var(--c-danger-soft);
+  /* San Francisco on Apple devices; Instrument Sans everywhere else. */
+  --font-sans: -apple-system, BlinkMacSystemFont, var(--font-body), system-ui, sans-serif;
+  --font-serif: var(--font-display), ui-serif, Georgia, serif;
+}
+
+:root {
+  color-scheme: light dark;
+  /* Motion: decelerating curve for movement, a slight overshoot only for small thumbs and switches. */
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-snap: cubic-bezier(0.34, 1.25, 0.64, 1);
+  --t-press: 120ms;
+  --t-state: 240ms;
+  --t-move: 440ms;
+  --t-exit: 240ms;
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.06), 0 10px 28px -12px rgb(0 0 0 / 0.22);
+  --nav-width: 15rem;
+  --tabbar-height: 3.75rem;
+}
+
+body { background: var(--c-canvas); color: var(--c-ink); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; caret-color: var(--c-accent); }
+::selection { background: var(--c-accent); color: var(--c-accent-ink); }
+:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: var(--c-line) transparent; }
+a { text-underline-offset: 3px; }
+time, .tabular { font-variant-numeric: tabular-nums; }
+h1, h2, h3 { text-wrap: balance; }
+
+/* ---------- Controls ---------- */
+
+@utility field {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid transparent;
+  background: var(--c-sunken);
+  color: var(--c-ink);
+  padding: 0.6rem 0.85rem;
+  /* 16px keeps iOS Safari from zooming into focused inputs. */
+  font-size: 1rem;
+  transition: background-color var(--t-state) var(--ease-glide), border-color var(--t-state) var(--ease-glide), box-shadow var(--t-state) var(--ease-glide);
+  &::placeholder { color: var(--c-muted); }
+  &:focus-visible { outline: none; background: var(--c-surface); border-color: var(--c-accent); box-shadow: 0 0 0 4px var(--c-accent-soft); }
+  &:read-only:not(select) { cursor: default; }
+  @media (min-width: 48rem) { font-size: 0.9375rem; min-height: 2.5rem; }
+}
+select.field { cursor: pointer; }
+/* Notes grow with what is written, however long. */
+textarea.field { field-sizing: content; resize: vertical; }
+
+@utility card {
+  border-radius: 1.125rem;
+  background: var(--c-surface);
+}
+
+@utility eyebrow {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--c-muted);
+}
+
+@utility pressable {
+  transition: transform var(--t-press) ease-out, background-color var(--t-state) var(--ease-glide), opacity var(--t-state) var(--ease-glide), box-shadow var(--t-state) var(--ease-glide);
+  &:active:not(:disabled) { transform: scale(0.965); }
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  padding: 0.5rem 1.1rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--t-press) ease-out, background-color var(--t-state) var(--ease-glide), filter var(--t-state) var(--ease-glide), opacity var(--t-state) var(--ease-glide);
+  &:active:not(:disabled) { transform: scale(0.95); }
+  &:disabled { cursor: not-allowed; opacity: 0.42; }
+  @media (min-width: 48rem) { min-height: 2.25rem; font-size: 0.875rem; padding: 0.4rem 1rem; }
+}
+@utility btn-primary {
+  @apply btn bg-accent text-accent-ink;
+  &:hover:not(:disabled) { filter: brightness(1.12); }
+}
+@utility btn-quiet {
+  @apply btn bg-sunken text-accent;
+  &:hover:not(:disabled) { background: var(--c-accent-soft); }
+}
+@utility btn-danger {
+  @apply btn text-danger;
+  &:hover:not(:disabled) { background: var(--c-danger-soft); }
+}
+
+/* Grouped inset list: rows share one surface, divided by inset hairlines. */
+@utility group-list {
+  @apply card overflow-hidden;
+  & > li { position: relative; }
+  & > li + li::before { content: ""; position: absolute; top: 0; right: 0; left: 1rem; height: 1px; background: var(--c-line); }
+}
+@utility row {
+  display: flex;
+  width: 100%;
+  min-height: 3.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  text-align: left;
+  transition: background-color var(--t-state) var(--ease-glide);
+  &:hover { background: color-mix(in srgb, var(--c-sunken) 55%, transparent); }
+  &:active { background: var(--c-sunken); transition-duration: 0ms; }
+  &:focus-visible { outline-offset: -2px; }
+}
+
+/* Switch built on a native checkbox, so keyboard and screen reader behavior come for free. */
+input[type="checkbox"].switch {
+  appearance: none;
+  position: relative;
+  width: 3.1875rem;
+  height: 1.9375rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--c-line);
+  cursor: pointer;
+  transition: background-color var(--t-state) var(--ease-glide);
+}
+input[type="checkbox"].switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(1.9375rem - 4px);
+  height: calc(1.9375rem - 4px);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.22);
+  transition: translate var(--t-move) var(--ease-snap), width var(--t-state) var(--ease-glide);
+}
+input[type="checkbox"].switch:active:not(:disabled)::after { width: 2.1rem; }
+input[type="checkbox"].switch:checked { background: var(--c-accent); }
+input[type="checkbox"].switch:checked::after { translate: 1.25rem 0; }
+input[type="checkbox"].switch:checked:active:not(:disabled)::after { translate: 1.01rem 0; }
+input[type="checkbox"].switch:disabled { cursor: not-allowed; opacity: 0.45; }
+
+/* Round check mark, as in an iOS selection list. */
+input[type="checkbox"].check {
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--c-line);
+  background: center / 0.9rem no-repeat;
+  cursor: pointer;
+  transition: background-color var(--t-state) var(--ease-glide), border-color var(--t-state) var(--ease-glide), scale var(--t-move) var(--ease-snap);
+}
+input[type="checkbox"].check:checked { border-color: var(--c-accent); background-color: var(--c-accent); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+input[type="checkbox"].check:active:not(:disabled) { scale: 0.86; }
+
+/* ---------- Board tables ---------- */
+
+.board-scroll { overflow-x: auto; overscroll-behavior-x: contain; border-radius: 0.75rem; background: var(--c-surface); }
+.board { width: 100%; min-width: var(--board-min, 44rem); border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 0.875rem; }
+.board th, .board td { height: 2.75rem; padding: 0; border-bottom: 1px solid var(--c-line); border-right: 1px solid var(--c-line); }
+.board tr > :last-child { border-right: 0; }
+.board tbody tr:last-child > td, .board tfoot td { border-bottom: 0; }
+.board tfoot td { border-top: 1px solid var(--c-line); border-right: 0; }
+.board td.board-note { padding: 0 0.75rem; font-size: 0.8125rem; color: var(--c-muted); }
+.board thead th { font-size: 0.8125rem; font-weight: 500; color: var(--c-muted); text-align: center; }
+/* The name column stays in view while the rest scrolls, edged in the group's color. */
+.board th:first-child, .board tbody tr:not(.add-row) > td:first-child, .board tfoot td:first-child {
+  position: sticky; left: 0; z-index: 1; width: 10rem; background: var(--c-surface); border-left: 6px solid var(--group); text-align: left;
+}
+.board th:first-child { padding-left: 0.75rem; }
+.board .add-row > td { border-left: 6px solid color-mix(in srgb, var(--group) 45%, transparent); }
+.board th:nth-child(2) { width: var(--col-2, 5rem); }
+.board th:nth-child(3) { width: var(--col-3, 9rem); }
+.board th:nth-child(4) { width: var(--col-4, 8rem); }
+.board th:nth-child(5) { width: var(--col-5, 9.5rem); }
+.board th:nth-child(6) { width: var(--col-6, 8rem); }
+@media (min-width: 48rem) { .board th:first-child, .board tbody tr:not(.add-row) > td:first-child, .board tfoot td:first-child { width: auto; } }
+
+.cell-select, .cell-label {
+  display: block; width: 100%; height: 2.75rem; border: 0; padding: 0 0.5rem;
+  font-size: 0.875rem; font-weight: 600; text-align: center; text-align-last: center;
+}
+.cell-label { display: flex; align-items: center; justify-content: center; }
+.cell-select { appearance: none; cursor: pointer; transition: background-color var(--t-move) var(--ease-glide), color var(--t-state) var(--ease-glide), filter var(--t-state) var(--ease-glide); }
+.cell-select:hover:not(:disabled) { filter: brightness(1.1); }
+.cell-select:disabled { cursor: default; opacity: 1; }
+.cell-select:focus-visible, .cell-input:focus-visible { outline: 3px solid var(--c-ink); outline-offset: -3px; }
+.cell-select option { background: var(--c-surface); color: var(--c-ink); }
+.cell-input { width: 100%; height: 2.75rem; border: 0; background: transparent; text-align: center; padding: 0 0.25rem; }
+
+/* Printing the minutes: only the document, in ink on paper. */
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0 0 auto 0; --c-surface: #fff; --c-sunken: #eee; --c-ink: #000; --c-muted: #444; --c-line: #bbb; color: #000; background: #fff; box-shadow: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+/* ---------- Bars ---------- */
+
+/* Translucent material, used only for bars that content scrolls beneath. */
+@utility material {
+  background: color-mix(in srgb, var(--c-surface) 74%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(22px);
+  backdrop-filter: saturate(180%) blur(22px);
+  @media (prefers-reduced-transparency: reduce) { background: var(--c-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+.navbar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  height: 2.9rem;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--c-line);
+  padding: 0 1rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  opacity: 0;
+  translate: 0 -100%;
+  pointer-events: none;
+  transition: opacity var(--t-state) var(--ease-glide), translate var(--t-move) var(--ease-glide);
+}
+.navbar[data-shown="true"] { opacity: 1; translate: 0 0; }
+@media (min-width: 48rem) { .navbar { left: var(--nav-width); } }
+
+/* Selection highlight that slides between navigation items and segments. */
+.slider { position: absolute; transition: translate var(--t-move) var(--ease-snap), opacity var(--t-state) var(--ease-glide); }
+
+/* ---------- Sheets ---------- */
+
+.sheet {
+  position: fixed;
+  margin: auto 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--c-surface);
+  color: var(--c-ink);
+  padding: 0;
+  box-shadow: 0 -8px 40px rgb(0 0 0 / 0.2);
+}
+.sheet[open] { display: flex; flex-direction: column; animation: sheet-up var(--t-move) var(--ease-glide); }
+.sheet[open][data-closing] { animation: sheet-up var(--t-exit) cubic-bezier(0.4, 0, 1, 1) reverse forwards; }
+.sheet::backdrop { background: rgb(0 0 0 / 0.38); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: fade-in var(--t-move) var(--ease-glide); }
+.sheet[data-closing]::backdrop { animation: fade-in var(--t-exit) ease-in reverse forwards; }
+@media (min-width: 48rem) {
+  .sheet { margin: auto; width: min(36rem, calc(100vw - 2rem)); max-height: 88dvh; border-radius: 1.5rem; box-shadow: var(--shadow-float); }
+  .sheet[open] { animation-name: sheet-pop; }
+  .sheet[open][data-closing] { animation: sheet-pop var(--t-exit) ease-in reverse forwards; }
+}
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-pop { from { opacity: 0; transform: translateY(14px) scale(0.95); } }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* ---------- Small state animations ---------- */
+
+.rise { animation: rise var(--t-move) var(--ease-glide); }
+@keyframes rise { from { opacity: 0; translate: 0 8px; } }
+.bar-fill { transform-origin: left; transition: scale var(--t-move) var(--ease-glide); }
+.live-dot { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; scale: 0.8; } }
+
+/* ---------- View transitions ---------- */
+
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: var(--t-move); animation-timing-function: var(--ease-glide); }
+/* Navigation chrome stays put while the content moves beneath it. */
+::view-transition-group(app-nav) { animation: none; z-index: 100; }
+::view-transition-old(app-nav) { display: none; }
+::view-transition-new(app-nav) { animation: none; }
+
+/* Switching sections: a short crossfade with a small lift. */
+::view-transition-old(.tab) { animation: 110ms ease-in both vt-out; }
+::view-transition-new(.tab) { animation: 280ms var(--ease-glide) 60ms both vt-lift; }
+/* Going deeper pushes from the right; going back reverses it. */
+::view-transition-old(.push) { animation: var(--t-move) var(--ease-glide) both vt-recede; }
+::view-transition-new(.push) { animation: var(--t-move) var(--ease-glide) both vt-from-right; }
+::view-transition-old(.pop) { animation: var(--t-move) var(--ease-glide) both vt-to-right; }
+::view-transition-new(.pop) { animation: var(--t-move) var(--ease-glide) both vt-return; }
+/* Items that arrive or leave because the data changed, here or on a teammate's device. */
+::view-transition-new(.arrive):only-child { animation: var(--t-move) var(--ease-snap) both vt-grow; }
+::view-transition-old(.leave):only-child { animation: var(--t-exit) ease-in both vt-shrink; }
+
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-lift { from { opacity: 0; translate: 0 10px; } }
+@keyframes vt-from-right { from { opacity: 0; translate: 56px 0; } }
+@keyframes vt-recede { to { opacity: 0; translate: -28px 0; } }
+@keyframes vt-to-right { to { opacity: 0; translate: 56px 0; } }
+@keyframes vt-return { from { opacity: 0; translate: -28px 0; } }
+@keyframes vt-grow { from { opacity: 0; scale: 0.9; } }
+@keyframes vt-shrink { to { opacity: 0; scale: 0.9; } }
+
+/* Reduced motion keeps short fades so changes stay legible, and removes travel and scaling. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-property: background-color, border-color, color, opacity !important; }
+  .sheet[open], .sheet[open][data-closing] { animation-name: fade-in; animation-duration: 140ms; }
+  .rise { animation: fade-in 140ms; }
+  .live-dot { animation: none; }
+  ::view-transition-group(*) { animation-duration: 0s !important; }
+  ::view-transition-old(*) { animation: 100ms linear both vt-out !important; }
+  ::view-transition-new(*) { animation: 140ms linear both fade-in !important; }
+}
