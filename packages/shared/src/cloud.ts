@@ -1,25 +1,71 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createCloudNotifications } from './cloudNotifications';
 import { safeFileName, uuid, type CohivraStore } from './store';
-import type { Invite, Member, Snapshot, TableName, Workspace } from './types';
+import type { Invite, Member, Role, Snapshot, TableName, Workspace } from './types';
 
 const TABLES: TableName[] = ['projects', 'sprints', 'tasks', 'comments', 'meetings', 'recordings', 'documents', 'library_references', 'pages'];
 const PAGE = 1000;
 
 export async function listWorkspaces(db: SupabaseClient): Promise<Workspace[]> {
-  const { data, error } = await db.from('workspaces').select('id,name,created_at').order('created_at');
+  const { data, error } = await db.from('workspaces').select('id,name,created_at,time_zone').order('created_at');
   if (error) throw new Error(error.message);
   return data as Workspace[];
 }
 
-/** Joins the workspaces that invited this person's confirmed email address. Safe to call on every sign-in. */
-export async function claimInvites(db: SupabaseClient): Promise<number> {
-  const { data, error } = await db.rpc('claim_invites');
-  return error ? 0 : Number(data) || 0;
+/** Creates a workspace owned by the signed-in person and gives back its id. */
+export async function createWorkspace(db: SupabaseClient, name: string): Promise<string> {
+  const { data, error } = await db.rpc('create_workspace', { workspace_name: name });
+  if (error) throw new Error(error.message);
+  return data as string;
 }
 
-export async function createWorkspace(db: SupabaseClient, name: string): Promise<void> {
-  const { error } = await db.rpc('create_workspace', { workspace_name: name });
+/** Deadlines and reminders are read in this time zone, for everyone in the workspace. Owners and admins can change it. */
+export async function setWorkspaceZone(db: SupabaseClient, workspaceId: string, zone: string): Promise<void> {
+  const { data, error } = await db.from('workspaces').update({ time_zone: zone }).eq('id', workspaceId).select('id');
   if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error('Only an owner or admin can change the time zone.');
+}
+
+export interface InvitePreview { status: 'valid' | 'expired' | 'revoked' | 'accepted' | 'invalid'; workspace_name?: string; role?: Role; invited_by?: string; email_hint?: string; matches_me?: boolean | null }
+export interface WaitingInvite { token: string; workspace_name: string; role: Role; expires_at: string }
+
+/** What an invitation link is for, safe to show before signing in. The full address is never shown. */
+export async function invitePreview(db: SupabaseClient, token: string): Promise<InvitePreview> {
+  const { data, error } = await db.rpc('invite_preview', { invite_token: token });
+  if (error) return { status: 'invalid' };
+  return data as InvitePreview;
+}
+
+const INVITE_ERRORS: Record<string, string> = {
+  sign_in_required: 'Sign in first, then open the invitation again.',
+  invite_invalid: 'This invitation link is not valid. Ask the person who invited you for a new one.',
+  invite_wrong_account: 'This invitation was sent to a different Gmail address. Sign out and sign in with the address it was sent to.',
+  invite_revoked: 'This invitation was cancelled. Ask the person who invited you for a new one.',
+  invite_expired: 'This invitation has expired. Ask the person who invited you for a new one.',
+  invite_used: 'This invitation was already used by someone else.',
+};
+/** Turns the server's reason for refusing an invitation into a sentence a person can act on. */
+export const inviteErrorMessage = (message: string) => {
+  const code = Object.keys(INVITE_ERRORS).find((c) => message.includes(c));
+  return code ? INVITE_ERRORS[code]! : message;
+};
+
+/** Accepts an invitation as the signed-in person. Gives back the workspace they joined. */
+export async function acceptInvite(db: SupabaseClient, token: string): Promise<{ status: 'joined' | 'already_member'; workspace_id: string; role?: Role }> {
+  const { data, error } = await db.rpc('accept_invite', { invite_token: token });
+  if (error) throw new Error(inviteErrorMessage(error.message));
+  return data as { status: 'joined' | 'already_member'; workspace_id: string; role?: Role };
+}
+
+/** Invitations waiting for the signed-in person's confirmed email address. */
+export async function myInvites(db: SupabaseClient): Promise<WaitingInvite[]> {
+  const { data, error } = await db.rpc('my_invites');
+  return error ? [] : (data as WaitingInvite[]);
+}
+
+/** Ties Google's own account number to the signed-in person, so signing in again never makes a second account. */
+export async function syncGoogleIdentity(db: SupabaseClient): Promise<void> {
+  await db.rpc('sync_google_identity');
 }
 
 function check<T>(result: { data: T; error: { message: string } | null }): T {
@@ -40,6 +86,7 @@ export function createCloudStore(db: SupabaseClient, workspace: Workspace, userI
 
   return {
     mode: 'cloud',
+    notifications: createCloudNotifications(db, workspace.id, userId),
     async load() {
       const [members, tables] = await Promise.all([
         db.from('workspace_members').select('id,workspace_id,user_id,role,profile:profiles(full_name,email)').eq('workspace_id', workspace.id),
@@ -84,13 +131,17 @@ export function createCloudStore(db: SupabaseClient, workspace: Workspace, userI
       check(await db.from('page_bodies').delete().eq('id', id));
     },
     async addMember(email, role) {
-      check(await db.rpc('invite_by_email', { target_workspace: workspace.id, member_email: email, member_role: role }));
+      check(await db.rpc('create_invite', { target_workspace: workspace.id, member_email: email, member_role: role }));
+    },
+    async invite(email, role) {
+      const made = check(await db.rpc('create_invite', { target_workspace: workspace.id, member_email: email, member_role: role })) as { token: string };
+      return { token: made.token };
     },
     async invites() {
-      return (check(await db.from('workspace_invites').select('email,role,created_at').eq('workspace_id', workspace.id).order('created_at')) ?? []) as Invite[];
+      return (check(await db.from('workspace_invites').select('email,role,created_at,token,expires_at').eq('workspace_id', workspace.id).is('revoked_at', null).is('accepted_at', null).order('created_at')) ?? []) as Invite[];
     },
     async cancelInvite(email) {
-      check(await db.from('workspace_invites').delete().eq('workspace_id', workspace.id).eq('email', email));
+      check(await db.rpc('revoke_invite', { target_workspace: workspace.id, member_email: email }));
     },
     subscribe(onChange) {
       const channel = db.channel(`workspace:${workspace.id}:${uuid()}`);

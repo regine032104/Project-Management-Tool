@@ -6,9 +6,9 @@ export type SprintState = 'planned' | 'active' | 'completed';
 export type MeetingStatus = 'scheduled' | 'held' | 'cancelled';
 export type ReferenceType = 'article' | 'book' | 'conference' | 'report' | 'web';
 
-export interface Workspace { id: string; name: string; created_at: string }
+export interface Workspace { id: string; name: string; created_at: string; /** IANA name, for example Asia/Manila. Deadlines and reminders are read in it. */ time_zone?: string }
 /** Someone invited by email who has not signed up yet. They join when they do. */
-export interface Invite { email: string; role: Role; created_at: string }
+export interface Invite { email: string; role: Role; created_at: string; token?: string; expires_at?: string; revoked_at?: string | null; accepted_at?: string | null }
 export interface Member { id: string; workspace_id: string; user_id: string; role: Role; full_name: string; email: string }
 export interface Project { id: string; workspace_id: string; key: string; name: string; description: string; created_at: string; next_task_number?: number }
 export interface Sprint { id: string; workspace_id: string; project_id: string; name: string; goal: string; starts_on: string | null; ends_on: string | null; state: SprintState; created_at: string }
@@ -16,6 +16,10 @@ export interface Task {
   id: string; workspace_id: string; project_id: string; sprint_id: string | null; meeting_id: string | null;
   number: number; title: string; description: string; type: TaskType; status: TaskStatus; priority: Priority;
   assignee_id: string | null; due_date: string | null; points: number | null; position: number; created_at: string;
+  /** When work is meant to begin. A task with no start time is never reported as late to start. */
+  start_at?: string | null;
+  /** Set by the server when the task first moves to In review or Done. */
+  submitted_at?: string | null; submitted_late?: boolean | null;
 }
 export interface Comment { id: string; workspace_id: string; task_id: string; author_id: string; body: string; created_at: string }
 export interface Meeting {

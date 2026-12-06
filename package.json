@@ -13,7 +13,7 @@
     "lint": "npm run lint -w @cohivra/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test -w @cohivra/shared -w @cohivra/editor",
-    "test:db": "node supabase/test/rls.test.mjs",
+    "test:db": "node supabase/test/rls.test.mjs && node supabase/test/notifications.test.mjs",
     "check": "npm run typecheck && npm run lint && npm test && npm run test:db && npm run build:web"
   },
   "devDependencies": {

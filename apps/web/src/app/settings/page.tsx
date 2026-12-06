@@ -1,22 +1,26 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { ACCENTS, addSampleData, removeSampleData, SAMPLE_KEY, themeColors, type AccentName, type Invite, type Role, type SampleManifest, type ThemeMode } from "@cohivra/shared";
 import { useWorkspace } from "@cohivra/shared/react";
 import { AddPerson } from "@/components/AddPerson";
 import { Icon } from "@/components/icons";
-import { Avatar, Field, PageHeader, PageTransition, Segmented, SectionTitle } from "@/components/ui";
+import { NotificationSettings, WorkspaceZone } from "@/components/NotificationSettings";
+import { Avatar, CopyButton, Field, PageHeader, PageTransition, Segmented, SectionTitle } from "@/components/ui";
 import { downloadBlob } from "@/lib/download";
 import { makeBackup, restoreBackup } from "@/lib/local";
 import { downloadSharePage } from "@/lib/share";
-import { supabase } from "@/lib/supabase";
+import { cloudAvailable, supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/theme";
 
 export default function Settings() {
   return (
     <PageTransition>
-      <PageHeader title="Settings" note="Appearance, sharing, backup and people." />
+      <PageHeader title="Settings" note="Appearance, notifications, sharing, backup and people." />
       <div className="max-w-4xl space-y-10">
         <Appearance />
+        <NotificationSettings />
+        <WorkspaceZone />
         <Share />
         {!supabase && <Backup />}
         {!supabase && <SampleData />}
@@ -125,12 +129,14 @@ function Backup() {
   );
 }
 
+/** The address an invited person opens. It works on a phone and a computer alike. */
+const inviteLink = (token: string) => `${window.location.origin}/invite/${token}`;
+
 /** A message for the invited person, opened in the user's own email program. */
-const inviteMail = (email: string, workspace: string) => {
-  const body = `I added you to "${workspace}" on Cohivra.\n\nOpen ${window.location.origin} and create an account${SOCIAL_HINT} with this email address: ${email}\nYou will join automatically.`;
+const inviteMail = (email: string, workspace: string, token: string) => {
+  const body = `I invited you to "${workspace}" on Cohivra.\n\nOpen this link and log in with ${email} (your Gmail account) to accept:\n${inviteLink(token)}\n\nThe link works until it expires or I cancel it.`;
   return `mailto:${email}?subject=${encodeURIComponent("Join me on Cohivra")}&body=${encodeURIComponent(body)}`;
 };
-const SOCIAL_HINT = (process.env.NEXT_PUBLIC_SOCIAL_LOGINS ?? "").trim() ? " (or continue with a social account)" : "";
 
 /** Made-up projects, meetings and documents of every kind, for trying the app out. Only in the personal mode. */
 function SampleData() {
@@ -182,7 +188,7 @@ function SampleData() {
 }
 
 function People() {
-  const { data, store, addMember } = useWorkspace();
+  const { data, store, fail } = useWorkspace();
   const [form, setForm] = useState({ email: "", role: "member" as Role });
   const [waiting, setWaiting] = useState<Invite[]>([]);
   const [note, setNote] = useState("");
@@ -194,15 +200,18 @@ function People() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     const email = form.email.trim();
-    if (!(await addMember(email, form.role, ""))) return;
-    const list = (await store.invites?.().catch(() => [])) ?? [];
-    setWaiting(list);
-    setNote(list.some((i) => i.email === email.toLowerCase()) ? `${email} has no account yet. They join as soon as they sign up with this email.` : `${email} was added.`);
-    setForm({ ...form, email: "" });
+    try {
+      await store.invite!(email, form.role);
+      setWaiting((await store.invites?.().catch(() => [])) ?? []);
+      setNote(`Invitation made for ${email}. Send them the link below. It only works for that Gmail address.`);
+      setForm({ ...form, email: "" });
+    } catch (err) { fail(err); }
   }
   async function cancel(email: string) {
-    await store.cancelInvite?.(email);
-    setWaiting((list) => list.filter((i) => i.email !== email));
+    try {
+      await store.cancelInvite?.(email);
+      setWaiting((list) => list.filter((i) => i.email !== email));
+    } catch (err) { fail(err); }
   }
   return (
     <section>
@@ -220,7 +229,7 @@ function People() {
       {canInvite && (
         <>
           <form onSubmit={submit} className="space-y-3">
-            <Field label="Invite by email"><input className="field" type="email" required autoComplete="off" value={form.email} onChange={(e) => { setForm({ ...form, email: e.target.value }); setNote(""); }} /></Field>
+            <Field label="Invite by Gmail address"><input className="field" type="email" required autoComplete="off" value={form.email} onChange={(e) => { setForm({ ...form, email: e.target.value }); setNote(""); }} /></Field>
             <Segmented label="Role" value={form.role} onChange={(role) => setForm({ ...form, role })} options={[{ id: "member", label: "Can edit" }, { id: "viewer", label: "Can view" }]} />
             <button className="btn-primary">Invite</button>
             {note && <p role="status" className="text-sm text-signal">{note}</p>}
@@ -232,7 +241,8 @@ function People() {
                 {waiting.map((i) => (
                   <li key={i.email} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
                     <span className="min-w-0 flex-1 truncate text-[0.9375rem]">{i.email}<span className="ml-2 text-[0.8125rem] text-muted">{i.role === "viewer" ? "Can view" : "Can edit"}</span></span>
-                    <a className="btn-quiet" href={inviteMail(i.email, data.workspace.name)}><Icon name="mail" className="size-4" />Email them</a>
+                    {i.token && <CopyButton label="Copy link" text={() => inviteLink(i.token!)} onError={fail} />}
+                    {i.token && <a className="btn-quiet" href={inviteMail(i.email, data.workspace.name, i.token)}><Icon name="mail" className="size-4" />Email them</a>}
                     <button type="button" className="btn-quiet" onClick={() => void cancel(i.email)}>Cancel</button>
                   </li>
                 ))}
@@ -245,6 +255,7 @@ function People() {
         </>
       )}
       {supabase && <button type="button" className="btn-quiet mt-3" onClick={() => void supabase?.auth.signOut()}><Icon name="signOut" className="size-4" />Sign out</button>}
+      {!supabase && cloudAvailable && <p className="mt-3 text-sm text-muted">Want a team? <Link className="font-semibold text-accent underline" href="/login">Log in with Gmail</Link> to create an online workspace and invite people.</p>}
     </section>
   );
 }

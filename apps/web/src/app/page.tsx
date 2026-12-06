@@ -5,28 +5,24 @@ import { archivedProjects, dashboard, isOverdue, localDate, progress, statusLabe
 import { useWorkspace } from "@cohivra/shared/react";
 import { HomeCalendar } from "@/components/HomeCalendar";
 import { Icon } from "@/components/icons";
+import { PhoneHome } from "@/components/PhoneHome";
+import { dueLabel } from "@/lib/dates";
+import { usePhone } from "@/lib/usePhone";
 import { TaskPanel } from "@/components/TaskPanel";
 import { useOpenWork } from "@/components/useOpenWork";
 import { Empty, Glide, PageHeader, PageTransition, PriorityTag, SectionTitle } from "@/components/ui";
 
 const SHOWN_MEETINGS = 4;
-const DAY = 86_400_000;
 // The order tasks are listed in: where the work is, from not started to finished.
 const ORDER = ["todo", "in_progress", "in_review", "backlog", "done"];
 const byStatus = (a: Task, b: Task) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999");
 
-/** How far off a due date is, in the words a person would use. */
-function dueLabel(task: Task, today: string): { text: string; tone: string } | null {
-  if (!task.due_date) return null;
-  const days = Math.round((Date.parse(`${task.due_date}T00:00`) - Date.parse(`${today}T00:00`)) / DAY);
-  if (days < 0) return { text: days === -1 ? "Overdue since yesterday" : `Overdue by ${-days} days`, tone: "font-semibold text-danger" };
-  if (days === 0) return { text: "Due today", tone: "font-semibold text-accent" };
-  if (days === 1) return { text: "Due tomorrow", tone: "" };
-  const date = new Date(`${task.due_date}T00:00`);
-  return { text: `Due ${date.toLocaleDateString(undefined, days < 7 ? { weekday: "long" } : { month: "short", day: "numeric" })}`, tone: "" };
+/** The phone and the computer show the same records in their own layouts. */
+export default function Home() {
+  return usePhone() ? <PhoneHome /> : <DesktopHome />;
 }
 
-export default function Home() {
+function DesktopHome() {
   const { data } = useWorkspace();
   const [open, setOpen] = useState<string | null>(null);
   // The day picked on the calendar. While one is picked, the lists show only that day.

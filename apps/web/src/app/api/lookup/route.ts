@@ -38,11 +38,26 @@ async function fetchPage(address: string): Promise<FetchedPage> {
   throw new Error("That link redirects too many times.");
 }
 
+/**
+ * Whether the caller is a signed-in person. The token is checked with Supabase itself, never just read.
+ * A deployment that is online only (NEXT_PUBLIC_COHIVRA_CLOUD=1) refuses everyone else. A personal-mode computer has no accounts.
+ */
+async function allowed(request: Request): Promise<boolean> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return process.env.NEXT_PUBLIC_COHIVRA_CLOUD !== "1";
+  if (!url || !key) return false;
+  const response = await fetch(`${url.replace(/\/$/, "")}/auth/v1/user`, { headers: { apikey: key, authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  return !!response?.ok;
+}
+
 export async function POST(request: Request) {
   // Only this app's own pages may ask.
   const site = request.headers.get("sec-fetch-site");
   if (site && site !== "same-origin") return Response.json({ error: "Not allowed." }, { status: 403 });
   if (!request.headers.get("content-type")?.startsWith("application/json")) return Response.json({ error: "Not allowed." }, { status: 415 });
+  if (!(await allowed(request))) return Response.json({ error: "Log in to read links." }, { status: 401 });
   try {
     const { input } = (await request.json()) as { input?: unknown };
     if (typeof input !== "string" || !input.trim()) return Response.json({ error: "Paste a link or DOI first." }, { status: 400 });

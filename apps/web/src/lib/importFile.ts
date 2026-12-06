@@ -1,10 +1,14 @@
 import { emptyReference, findDoi, fromHtml, fromPdfBytes, fromText, mergeReference, parseReferenceList, type ReferenceDraft } from "@cohivra/shared";
 
-export const ACCEPTED = ".pdf,.docx,.bib,.ris,.txt,.md,.html,.htm";
+import { supabase } from "./supabase";
+
+export const ACCEPTED =".pdf,.docx,.bib,.ris,.txt,.md,.html,.htm";
 
 /** Asks the app's own server to read a web page or DOI, which a browser cannot do for other sites. */
 export async function lookUp(input: string): Promise<{ reference: ReferenceDraft; pdf?: Uint8Array<ArrayBuffer> }> {
-  const response = await fetch("/api/lookup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ input }) });
+  // Online, the server checks that a signed-in person is asking.
+  const token = (await supabase?.auth.getSession())?.data.session?.access_token;
+  const response = await fetch("/api/lookup", { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ input }) });
   const body = (await response.json().catch(() => ({}))) as { reference?: ReferenceDraft; pdf?: string; error?: string };
   if (!response.ok || !body.reference) throw new Error(body.error ?? "That link could not be read.");
   const pdf = body.pdf ? Uint8Array.from(atob(body.pdf), (c) => c.charCodeAt(0)) : undefined;

@@ -1,6 +1,8 @@
 import { DUPLICATE_PROJECT_NAME, projectNameKey, projectNameTaken } from './domain';
+import { createLocalNotifications } from './localNotifications';
+import { deviceZone, isLate } from './notifications';
 import { safeFileName, uuid, type CohivraStore } from './store';
-import type { Page, Project, Snapshot, TableName, Task } from './types';
+import type { Page, Project, Snapshot, TableName, Task, TaskStatus } from './types';
 
 export interface KeyValue { getItem(key: string): string | null | Promise<string | null>; setItem(key: string, value: string): void | Promise<void>; removeItem(key: string): unknown }
 /** Where uploaded files and recordings live on this device. */
@@ -59,6 +61,21 @@ export function createLocalStore({ storage, files, initial = emptyWorkspace, loc
   }
   const rows = (s: Snapshot, table: TableName) => s[table] as unknown as Record<string, unknown>[];
 
+  /** Same rule as the server: handing a task in (In review or Done) records when, and whether that was after the deadline. */
+  function trackSubmission(s: Snapshot, row: Record<string, unknown>, before: TaskStatus) {
+    const after = row.status as TaskStatus;
+    if (after === before) return;
+    const handedIn = (x: TaskStatus) => x === 'in_review' || x === 'done';
+    if (handedIn(after) && !handedIn(before)) {
+      const at = Date.now();
+      row.submitted_at = new Date(at).toISOString();
+      row.submitted_late = isLate((row.due_date as string | null) ?? null, at, s.workspace.time_zone ?? deviceZone());
+    } else if (!handedIn(after)) {
+      row.submitted_at = null;
+      row.submitted_late = null;
+    }
+  }
+
   function allocateTicket(s: Snapshot, projectId: unknown) {
     const project = s.projects.find((p) => p.id === projectId);
     if (!project) throw new Error('That project no longer exists.');
@@ -68,8 +85,11 @@ export function createLocalStore({ storage, files, initial = emptyWorkspace, loc
     return { number, position: Math.max(0, ...siblings.map((ticket) => ticket.position)) + 1 };
   }
 
+  const notifications = createLocalNotifications({ storage, read: () => queue.then(read), lock, channel });
+
   return {
     mode: 'local',
+    notifications,
     load: () => queue.then(read),
     insert: (table, row) => change((s) => {
       const full: Record<string, unknown> = { id: uuid(), workspace_id: s.workspace.id, created_at: new Date().toISOString(), ...defaults(table, s), ...row };
@@ -103,14 +123,18 @@ export function createLocalStore({ storage, files, initial = emptyWorkspace, loc
         const projectId = (patch as Partial<Task>).project_id;
         if (projectId !== undefined && projectId !== row.project_id) {
           const order = allocateTicket(s, projectId);
+          const before = row.status as TaskStatus;
           Object.assign(row, patch, order, { sprint_id: null });
+          trackSubmission(s, row, before);
           for (const item of [...s.pages, ...s.documents]) {
             if (item.task_id === id) item.project_id = projectId;
           }
           return;
         }
       }
+      const before = row.status as TaskStatus;
       Object.assign(row, patch);
+      if (table === 'tasks') trackSubmission(s, row, before);
     }),
     async remove(table, id) {
       const orphaned = await change((s) => {
