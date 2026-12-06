@@ -130,9 +130,9 @@ function People() {
       </Group>
       {canInvite && (
         <>
-          <Input label="Email of someone with a Cohivra account" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+          <Input label="Invite by email (they join when they sign up)" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
           <Segmented label="Role" value={role} onChange={setRole} options={[{ id: 'member', label: 'Can edit' }, { id: 'viewer', label: 'Can view' }]} />
-          <Button label="Add person" disabled={!/^\S+@\S+\.\S+$/.test(email.trim())} onPress={() => void addMember(email.trim(), role, '').then((ok) => { if (ok) setEmail(''); })} />
+          <Button label="Invite" disabled={!/^\S+@\S+\.\S+$/.test(email.trim())} onPress={() => void addMember(email.trim(), role, '').then((ok) => { if (ok) setEmail(''); })} />
         </>
       )}
       {supabase && <Button label="Sign out" kind="quiet" onPress={() => void supabase?.auth.signOut()} />}

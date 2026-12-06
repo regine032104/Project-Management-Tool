@@ -84,7 +84,7 @@ export function Attachments({ home }: { home: Home }) {
         <SectionTitle>Attachments</SectionTitle>
         {canEdit && <span className="mb-2.5"><AddFiles home={home} label="Attach files" className="btn-quiet" /></span>}
       </div>
-      {files.length ? <FileList files={files} /> : <p className="card px-4 py-4 text-[0.9375rem] text-muted">No files attached.</p>}
+      {files.length ? <FileList files={files} /> : <p className="py-4 text-[0.9375rem] text-muted">No files attached.</p>}
     </section>
   );
 }

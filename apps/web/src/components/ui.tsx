@@ -61,8 +61,14 @@ export function PageHeader({ title, note, back, morph, children }: { title: stri
   );
 }
 
-export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="mb-2.5 px-1 text-xl font-bold tracking-[-0.015em]">{children}</h2>;
+export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  if (!action) return <h2 className="mb-2.5 text-xl font-bold tracking-[-0.015em]">{children}</h2>;
+  return (
+    <div className="mb-2.5 flex items-baseline justify-between gap-3">
+      <h2 className="text-xl font-bold tracking-[-0.015em]">{children}</h2>
+      <span className="text-[0.9375rem] font-medium">{action}</span>
+    </div>
+  );
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -134,7 +140,7 @@ export function Segmented<V extends string>({ label, options, value, onChange }:
 
 export function Empty({ icon, children }: { icon?: IconName; children: ReactNode }) {
   return (
-    <div className="card rise flex flex-col items-center gap-3 px-6 py-10 text-center text-[0.9375rem] text-muted">
+    <div className="rise flex flex-col items-center gap-3 px-6 py-10 text-center text-[0.9375rem] text-muted">
       {icon && <span className="flex size-12 items-center justify-center rounded-full bg-accent-soft text-accent"><Icon name={icon} className="size-6" /></span>}
       <p>{children}</p>
     </div>

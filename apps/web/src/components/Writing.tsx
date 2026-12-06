@@ -8,7 +8,7 @@ import { DownloadDialog } from "./DownloadDialog";
 import { Icon } from "./icons";
 import { Modal } from "./ui";
 
-const RichEditor = dynamic(() => import("@cohivra/editor").then((m) => m.RichEditor), { ssr: false, loading: () => <p className="card p-6 text-sm text-muted">Opening the editor…</p> });
+const RichEditor = dynamic(() => import("@cohivra/editor").then((m) => m.RichEditor), { ssr: false, loading: () => <p className="p-6 text-sm text-muted">Opening the editor…</p> });
 
 export interface WritingHandle {
   /** What is on screen now, saved or not. */
@@ -21,6 +21,8 @@ export interface WritingHandle {
   replace(body: PageBody): Promise<void>;
   /** Adds blocks while leaving the current editor selection in place. */
   append(content: RichNode[]): boolean;
+  /** Starts a download, for a Download button placed elsewhere on the page. */
+  download(): Promise<void>;
 }
 
 interface Props {
@@ -42,8 +44,18 @@ interface Props {
   actions?: ReactNode;
   beforeEditor?: ReactNode;
   isTicket?: boolean;
+  /** The page puts its own Download button elsewhere, using the handle. */
+  noDownloadButton?: boolean;
   /** What Download and Print produce, when it is more than the text on screen. */
   whole?: (body: PageBody) => PageBody;
+  /** When set, Download and Print are switched off and this says why. */
+  exportBlocked?: string;
+  /** What the bar says while the document cannot be changed. */
+  lockedLabel?: string;
+  /** Lets the reader select words and comment on them, even while the text is locked. */
+  commenter?: { id: string; name: string };
+  /** Leaves out the Versions button. */
+  noVersions?: boolean;
 }
 
 const draftName = (key: string) => `cohivra.draft.${key}`;
@@ -67,7 +79,7 @@ export function printBody(body: PageBody, title: string) {
 }
 
 /** A document that saves itself, keeps earlier versions and can be downloaded or printed. */
-export function Writing({ page, seed, create, draftKey, title, placeholder, locked, onSaved, handle, heading, actions, beforeEditor, isTicket, whole = (body) => body }: Props) {
+export function Writing({ page, seed, create, draftKey, title, placeholder, locked, onSaved, handle, heading, actions, beforeEditor, isTicket, noDownloadButton, whole = (body) => body, exportBlocked, lockedLabel = "Locked", commenter, noVersions }: Props) {
   const { data, store, insert, update, fail, canEdit } = useWorkspace();
   const [opened, setOpened] = useState<{ key: number; body: PageBody } | null>(null);
   const [recoverable, setRecoverable] = useState<PageBody | null>(null);
@@ -78,6 +90,7 @@ export function Writing({ page, seed, create, draftKey, title, placeholder, lock
   const appendToEditor = useRef<(content: RichNode[]) => boolean>(null);
 
   const live = useRef({ body: null as PageBody | null, saved: "", page, dirty: false, gone: false });
+  const shownAt = useRef<string | undefined>(undefined);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef({ create, insert, update, fail, onSaved, store, key: draftKey });
@@ -108,6 +121,8 @@ export function Writing({ page, seed, create, draftKey, title, placeholder, lock
         if (!(await change("pages", target.id, patch))) throw new Error("The document could not be saved.");
         now.page = { ...target, ...patch } as Page;
         now.saved = text;
+        // Our own save is already on screen; only someone else's change should reload it.
+        shownAt.current = patch.updated_at;
         if (!now.dirty) { keepDraft(key, null); setStatus("saved"); }
         done?.(body, created);
       } catch (e) {
@@ -128,6 +143,7 @@ export function Writing({ page, seed, create, draftKey, title, placeholder, lock
       if (!current) return;
       live.current.body = body;
       live.current.saved = JSON.stringify(body);
+      shownAt.current = start?.updated_at;
       const draft = readDraft(latest.current.key);
       if (draft && draft.body !== live.current.saved && (!start || draft.at > start.updated_at)) setRecoverable(parseBody(draft.body));
       setOpened({ key: 0, body });
@@ -136,6 +152,20 @@ export function Writing({ page, seed, create, draftKey, title, placeholder, lock
     // Opened once; the screen gives this component a new key for a different document.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Someone who can only read follows the work: when the writer saves, the new text appears here.
+  const updatedAt = page?.updated_at;
+  const pageId = page?.id;
+  const reading = !!opened && !editable;
+  useEffect(() => {
+    if (!reading || !pageId || !updatedAt || updatedAt === shownAt.current) return;
+    shownAt.current = updatedAt;
+    loadBody(latest.current.store, pageId).then((body) => {
+      live.current.body = body;
+      live.current.saved = JSON.stringify(body);
+      setOpened((o) => ({ key: (o?.key ?? 0) + 1, body }));
+    }, (e) => latest.current.fail(e));
+  }, [reading, pageId, updatedAt]);
 
   useEffect(() => {
     const now = live.current;
@@ -178,6 +208,7 @@ export function Writing({ page, seed, create, draftKey, title, placeholder, lock
     save: () => save(),
     discard: () => { live.current.gone = true; clearTimeout(timer.current); keepDraft(latest.current.key, null); },
     replace,
+    download: () => download(),
     append: (content) => {
       const current = live.current.body;
       if (!editable || live.current.gone || !current) return false;
@@ -189,12 +220,13 @@ export function Writing({ page, seed, create, draftKey, title, placeholder, lock
     },
   }));
 
-  if (!opened) return <div className="space-y-2">{heading}<p className="card p-6 text-sm text-muted">Opening the document…</p></div>;
+  if (!opened) return <div className="space-y-2">{heading}<p className="p-6 text-sm text-muted">Opening the document…</p></div>;
   const saved = data.pages.find((p) => p.id === page?.id);
-  const saveLabel = locked ? "Locked" : status === "saving" ? "Saving…" : status === "typing" ? "Unsaved changes" : status === "failed" ? "Not saved"
+  const saveLabel = locked ? lockedLabel : status === "saving" ? "Saving…" : status === "typing" ? "Unsaved changes" : status === "failed" ? "Not saved"
     : isTicket ? "" : saved ? `Saved ${formatDateTime(saved.updated_at)}` : "Saves as you type";
 
   async function download() {
+    if (!live.current.body || exportBlocked) return;
     try {
       const picking = isTicket ? pickExportFile(title) : undefined;
       if (!picking) {
@@ -219,16 +251,17 @@ export function Writing({ page, seed, create, draftKey, title, placeholder, lock
   return (
     <div className="space-y-2">
       {beforeEditor}
-      <div className="flex flex-wrap items-center gap-2">
-        {heading && <div className="min-w-44 flex-1">{heading}</div>}
+      {/* With nothing to show, the bar is kept only so that a failed save is still announced. */}
+      <div className={heading || actions || !noDownloadButton || !isTicket || status === "failed" ? "flex flex-wrap items-center gap-2" : "sr-only"}>
+        {heading &&<div className="min-w-44 flex-1">{heading}</div>}
         <p aria-live="polite" className={`text-[0.8125rem] ${heading ? "" : "mr-auto"} ${status === "failed" ? "font-semibold text-danger" : "text-muted"} ${isTicket && status !== "failed" ? "sr-only" : ""}`}>
           {saveLabel}
           {status === "failed" && <button type="button" className="ml-2 underline" onClick={() => void save()}>Try again</button>}
         </p>
         {actions}
-        <button type="button" className="btn-quiet" disabled={exporting} onClick={() => void download()}><Icon name="download" className="size-4" />{exporting ? "Preparing…" : "Download"}</button>
-        {!isTicket && <button type="button" className="btn-quiet" onClick={() => printBody(whole(live.current.body!), title)}><Icon name="print" className="size-4" />Print</button>}
-        {!isTicket && saved && <button type="button" className="btn-quiet" onClick={() => void save().then(() => setDialog("versions"))}><Icon name="history" className="size-4" />Versions</button>}
+        {!noDownloadButton && <button type="button" className="btn-quiet" disabled={exporting || !!exportBlocked} title={exportBlocked} onClick={() => void download()}><Icon name="download" className="size-4" />{exporting ? "Preparing…" : "Download"}</button>}
+        {!isTicket && <button type="button" className="btn-quiet" disabled={!!exportBlocked} title={exportBlocked} onClick={() => printBody(whole(live.current.body!), title)}><Icon name="print" className="size-4" />Print</button>}
+        {!isTicket && !noVersions && saved && <button type="button" className="btn-quiet" onClick={() => void save().then(() => setDialog("versions"))}><Icon name="history" className="size-4" />Versions</button>}
       </div>
       {recoverable && (
         <div role="status" className="rise flex flex-wrap items-center gap-2 rounded-2xl bg-signal-soft px-4 py-3 text-sm text-signal">
@@ -237,7 +270,7 @@ export function Writing({ page, seed, create, draftKey, title, placeholder, lock
           <button type="button" className="btn-quiet" onClick={() => { setRecoverable(null); keepDraft(draftKey, null); }}>Discard</button>
         </div>
       )}
-      <RichEditor key={opened.key} initial={opened.body} editable={editable} placeholder={placeholder} onChange={changed} showWordCount={!isTicket} appendRef={appendToEditor} />
+      <RichEditor key={opened.key} initial={opened.body} editable={editable} placeholder={placeholder} onChange={changed} showWordCount={!isTicket} appendRef={appendToEditor} commenter={commenter} />
       {dialog === "download" && <DownloadDialog title={title} body={() => whole(live.current.body!)} onClose={() => setDialog(null)} />}
       {dialog === "versions" && saved && <Versions page={saved} title={title} canRestore={editable} onRestore={replace} onClose={() => setDialog(null)} />}
     </div>

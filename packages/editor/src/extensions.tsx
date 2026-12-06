@@ -1,4 +1,4 @@
-import { Extension } from '@tiptap/core';
+import { Extension, Mark } from '@tiptap/core';
 import Highlight from '@tiptap/extension-highlight';
 import Image from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
@@ -27,10 +27,13 @@ const BlockLayout = Extension.create({
 });
 
 function Picture({ node, selected, editor, getPos }: NodeViewProps) {
-  const { src, alt, width, align, notes } = node.attrs as { src: string; alt: string | null; width: number; align: string; notes: string[] };
+  const { src, alt, width, align, notes, x = 0, y = 0 } = node.attrs as { src: string; alt: string | null; width: number; align: string; notes: string[]; x?: number; y?: number };
   const figure = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
   const resize = useRef<{ pointer: number; startX: number; width: number; percentPerPixel: number } | null>(null);
+  const move = useRef<{ pointer: number; startX: number; startY: number; x: number; y: number; scale: number; across: number; bounds: [number, number, number, number]; moved: boolean } | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
+  const [shift, setShift] = useState<{ x: number; y: number } | null>(null);
   const editable = editor.isEditable;
   const resizeSides = align === 'center' ? ['left', 'right'] : align === 'right' ? ['left'] : ['right'];
   const widthAt = (x: number, drag: NonNullable<typeof resize.current>) =>
@@ -63,11 +66,75 @@ function Picture({ node, selected, editor, getPos }: NodeViewProps) {
     }
   }
 
+  /** Dragging the picture itself puts it anywhere on the page: sideways in percent of the page width, down or up in pixels. */
+  const spot = (drag: NonNullable<typeof move.current>, clientX: number, clientY: number) => {
+    const [minX, maxX, minY, maxY] = drag.bounds;
+    const dx = Math.min(maxX, Math.max(minX, clientX - drag.startX));
+    const dy = Math.min(maxY, Math.max(minY, clientY - drag.startY));
+    return { x: Math.round((drag.x + (dx / drag.scale / drag.across) * 100) * 10) / 10, y: Math.round(drag.y + dy / drag.scale) };
+  };
+
+  function startMove(event: PointerEvent<HTMLImageElement>) {
+    const area = figure.current?.closest('.ce-page')?.getBoundingClientRect();
+    const box = inner.current?.getBoundingClientRect();
+    if (!editor.isEditable || event.button !== 0 || move.current || !figure.current || !inner.current || !area || !box) return;
+    // On a touch screen the first tap selects the picture, so the page can still be scrolled with a finger.
+    if (event.pointerType !== 'mouse' && !selected) return;
+    const scale = box.width / inner.current.offsetWidth || 1;
+    const across = figure.current.offsetWidth || 1;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    move.current = {
+      pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x, y, scale, across, moved: false,
+      // How far it can still go each way before leaving the page, measured from where it is now.
+      bounds: [area.left - box.left, area.right - box.right, area.top - box.top, area.bottom - box.bottom],
+    };
+  }
+
+  function carryOn(event: PointerEvent<HTMLImageElement>) {
+    const drag = move.current;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      const pos = getPos();
+      if (!selected && typeof pos === 'number') editor.commands.setNodeSelection(pos);
+    }
+    setShift(spot(drag, event.clientX, event.clientY));
+  }
+
+  function drop(event: PointerEvent<HTMLImageElement>, commit: boolean) {
+    const drag = move.current;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    move.current = null;
+    setShift(null);
+    if (!commit || !drag.moved || !editor.isEditable) return;
+    const next = spot(drag, event.clientX, event.clientY);
+    const pos = getPos();
+    if ((next.x !== x || next.y !== y) && typeof pos === 'number') {
+      editor.commands.command(({ tr }) => { tr.setNodeAttribute(pos, 'x', next.x).setNodeAttribute(pos, 'y', next.y); return true; });
+    }
+  }
+
+  function markUp() {
+    const pos = getPos();
+    if (editor.isEditable && typeof pos === 'number') editor.view.dom.dispatchEvent(new CustomEvent('cohivra-markup', { detail: pos }));
+  }
+
+  const at = shift ?? { x, y };
   return (
     <NodeViewWrapper ref={figure} className="ce-figure" data-align={align} data-selected={selected || undefined}>
-      <div style={{ width: `${preview ?? width}%` }}>
+      <div ref={inner} className="ce-placed" data-moving={shift ? '' : undefined}
+        style={{ width: `${preview ?? width}%`, left: at.x ? `${at.x}%` : undefined, top: at.y ? `${at.y}px` : undefined }}>
         <div className="ce-picture">
-          <img src={src} alt={alt ?? 'Screenshot'} data-drag-handle={editable ? '' : undefined} draggable={editable} />
+          <img src={src} alt={alt ?? 'Screenshot'} draggable={false}
+            onDoubleClick={markUp} onPointerDown={startMove} onPointerMove={carryOn} onPointerUp={(event) => drop(event, true)} onPointerCancel={(event) => drop(event, false)} onLostPointerCapture={(event) => drop(event, false)} />
+          {editable && selected && (
+            <span className="ce-tools" contentEditable={false}>
+              <span className="ce-grip" role="img" aria-label="Drag here to move the picture between lines" title="Drag here to move the picture between lines" data-drag-handle="" draggable>⠿</span>
+              <button type="button" className="ce-chip" onPointerDown={(e) => e.stopPropagation()} onClick={() => markUp()}>Mark up</button>
+              <button type="button" className="ce-chip" aria-label="Remove picture" title="Remove picture (Delete)" onPointerDown={(e) => e.stopPropagation()} onClick={() => editor.chain().focus().deleteSelection().run()}>✕</button>
+            </span>
+          )}
           {editable && selected && resizeSides.flatMap((side) => ['top', 'bottom'].map((edge) => (
             <span key={side + edge} aria-hidden="true" className="ce-resize" data-side={side} data-edge={edge} draggable={false}
               onPointerDown={(event) => startResize(event, side === 'left' ? -1 : 1)}
@@ -91,6 +158,8 @@ const Screenshot = Image.extend({
       ...this.parent?.(),
       width: { default: 100, parseHTML: (el) => Number(el.getAttribute('data-width')) || 100, renderHTML: (a) => ({ 'data-width': a.width }) },
       align: { default: 'left', parseHTML: (el) => el.getAttribute('data-align') || 'left', renderHTML: (a) => ({ 'data-align': a.align }) },
+      x: { default: 0, parseHTML: (el) => Number(el.getAttribute('data-x')) || 0, renderHTML: (a) => (a.x ? { 'data-x': a.x } : {}) },
+      y: { default: 0, parseHTML: (el) => Number(el.getAttribute('data-y')) || 0, renderHTML: (a) => (a.y ? { 'data-y': a.y } : {}) },
       notes: { default: [], parseHTML: (el) => json(el.getAttribute('data-notes')), renderHTML: (a) => (a.notes?.length ? { 'data-notes': JSON.stringify(a.notes) } : {}) },
       original: { default: null, parseHTML: (el) => el.getAttribute('data-original'), renderHTML: (a) => (a.original ? { 'data-original': a.original } : {}) },
     };
@@ -100,10 +169,24 @@ const Screenshot = Image.extend({
   },
 });
 
+/** The yellow highlight where a comment was made. The comment's words live beside the document, under the same id. */
+const Comment = Mark.create({
+  name: 'comment',
+  inclusive: false,
+  // Two comments may cover the same words.
+  excludes: '',
+  addAttributes() {
+    return { id: { default: null, parseHTML: (el) => el.getAttribute('data-comment-id'), renderHTML: (a) => (a.id ? { 'data-comment-id': a.id } : {}) } };
+  },
+  parseHTML() { return [{ tag: 'span[data-comment-id]' }]; },
+  renderHTML({ HTMLAttributes }) { return ['span', { ...HTMLAttributes, class: 'ce-comment' }, 0]; },
+});
+
 export const extensions = (placeholder = 'Start writing, or paste a screenshot…') => [
   StarterKit.configure({ link: { openOnClick: false, autolink: true, protocols: ['mailto'] } }),
   TextStyleKit.configure({ lineHeight: false, backgroundColor: false }),
   Highlight.configure({ multicolor: true }),
+  Comment,
   TextAlign.configure({ types: ['heading', 'paragraph'] }),
   TableKit.configure({ table: { resizable: false } }),
   TaskList,

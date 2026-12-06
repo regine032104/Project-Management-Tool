@@ -15,7 +15,7 @@ export function Attendees({ value, disabled, onChange }: { value: string[]; disa
           </label>
         ))}
       </div>
-      {!disabled && <AddPerson onAdded={(id) => onChange(value.includes(id) ? value : [...value, id])} />}
+      {!disabled && <AddPerson onAddedMany={(ids) => onChange([...new Set([...value, ...ids])])} />}
     </fieldset>
   );
 }

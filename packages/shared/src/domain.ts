@@ -85,8 +85,22 @@ export function localDate(d = new Date()): string {
 export const isOverdue = (task: Task, today = localDate()) =>
   task.status !== 'done' && !!task.due_date && task.due_date < today;
 
-export type DueFilter = '' | 'overdue' | 'week' | 'none';
-export const DUE_FILTERS: { id: DueFilter; label: string }[] = [{ id: '', label: 'Any date' }, { id: 'overdue', label: 'Overdue' }, { id: 'week', label: 'Due in 7 days' }, { id: 'none', label: 'No date' }];
+/** Whether this person is the one doing the task. With nobody assigned, anyone can. Everyone else can read the work and comment on it. */
+export const doesTask = (task: Task, userId: string) => !task.assignee_id || task.assignee_id === userId;
+
+export type DueFilter = '' | 'overdue' | 'today' | 'week' | 'none';
+export const DUE_FILTERS: { id: DueFilter; label: string }[] = [{ id: '', label: 'Any date' }, { id: 'overdue', label: 'Overdue' }, { id: 'today', label: 'Due today' }, { id: 'week', label: 'Due in 7 days' }, { id: 'none', label: 'No date' }];
+
+/**
+ * The choices for filtering by status: one for each real status, and nothing that only repeats them.
+ * "Not done" is the same as picking every status except Done, so it shows only while a link such as Home's "Open tasks" has set it.
+ * "Later" is left out because it means the same as "To do" for finding work; its tasks have their own section in the table.
+ */
+export const statusFilters = (current?: string): { id: string; label: string }[] => [
+  { id: '', label: 'Any status' },
+  ...(current === 'open' ? [{ id: 'open', label: 'Not done' }] : []),
+  ...STATUSES.filter((s) => s.id !== 'backlog'),
+];
 export interface TaskFilter { query?: string; project?: string; status?: TaskStatus | 'open' | ''; priority?: Priority | ''; person?: string; due?: DueFilter }
 
 export function filterTasks(tasks: Task[], f: TaskFilter, now = new Date()): Task[] {
@@ -98,7 +112,7 @@ export function filterTasks(tasks: Task[], f: TaskFilter, now = new Date()): Tas
     && (!f.status || (f.status === 'open' ? t.status !== 'done' : t.status === f.status))
     && (!f.priority || t.priority === f.priority)
     && (!f.person || t.assignee_id === f.person)
-    && (!f.due || (f.due === 'overdue' ? isOverdue(t, today) : f.due === 'none' ? !t.due_date : !!t.due_date && t.due_date >= today && t.due_date <= week))
+    && (!f.due || (f.due === 'overdue' ? isOverdue(t, today) : f.due === 'none' ? !t.due_date : f.due === 'today' ? t.due_date === today : !!t.due_date && t.due_date >= today && t.due_date <= week))
     && (!query || `${t.title} ${t.description}`.toLowerCase().includes(query)));
 }
 
@@ -130,6 +144,20 @@ export function dashboard(s: Snapshot, now = new Date()) {
       .filter((m) => m.status === 'scheduled' && Date.parse(m.starts_at) + m.duration_minutes * 60000 >= now.getTime())
       .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at)),
   };
+}
+
+/**
+ * Projects that are finished: they have tasks and every one of them is done.
+ * They go to the archive by themselves, and come back by themselves when a task is reopened or added.
+ */
+export function archivedProjects(s: Pick<Snapshot, 'projects' | 'tasks'>): Set<string> {
+  const open = new Set<string>();
+  const has = new Set<string>();
+  for (const t of s.tasks) {
+    has.add(t.project_id);
+    if (t.status !== 'done') open.add(t.project_id);
+  }
+  return new Set(s.projects.filter((p) => has.has(p.id) && !open.has(p.id)).map((p) => p.id));
 }
 
 export function progress(tasks: Task[]): number {

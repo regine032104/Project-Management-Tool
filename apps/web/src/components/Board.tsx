@@ -1,5 +1,5 @@
 "use client";
-import { useState, type CSSProperties, type DragEventHandler, type FormEvent, type ReactNode } from "react";
+import { useState, type CSSProperties, type DragEventHandler, type ReactNode } from "react";
 import { groupColors, statusColors, STATUSES, type GroupColor, type Task } from "@cohivra/shared";
 import { Icon } from "./icons";
 
@@ -60,25 +60,14 @@ export function StatusBar({ tasks }: { tasks: Task[] }) {
   );
 }
 
-/** The "add" line at the foot of a group: type a name and press Enter. */
-export function AddRow({ id, label, span, onAdd }: { id?: string; label: string; span: number; onAdd: (title: string) => Promise<boolean> }) {
-  const [title, setTitle] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim() || busy) return;
-    setBusy(true);
-    if (await onAdd(title.trim())) setTitle("");
-    setBusy(false);
-  }
+/** The "add" line at the foot of a group. It opens the New task window, where the person, date and the rest can be set. */
+export function AddRow({ label, span, onOpen }: { label: string; span: number; onOpen: () => void }) {
   return (
     <tr className="add-row">
       <td colSpan={span}>
-        <form onSubmit={submit} className="sticky left-0 flex w-[min(30rem,80vw)] items-center gap-2 px-3">
-          <Icon name="plus" className="size-4 shrink-0 text-muted" />
-          <input id={id} aria-label={label} placeholder={label} value={title} onChange={(e) => setTitle(e.target.value)} className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted md:text-sm" />
-          {title.trim() && <button className="btn-primary" disabled={busy}>Add</button>}
-        </form>
+        <button type="button" onClick={onOpen} className="sticky left-0 flex min-h-11 w-[min(30rem,80vw)] items-center gap-2 px-3 text-left text-base text-muted hover:text-ink md:text-sm">
+          <Icon name="plus" className="size-4 shrink-0" />{label}
+        </button>
       </td>
     </tr>
   );

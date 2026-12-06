@@ -12,14 +12,15 @@ No accounts or keys are needed. `npm install`, then `npm run web` or `npm run mo
 
 ## Online mode (optional)
 
-Sign-in and sync through Supabase. First apply every file in `supabase/migrations` to the project, including
-`20261205070000_documents_and_meetings.sql`, which has **not** been applied to the live project yet. Then set the flag
+Sign-in and sync through Supabase. Every file in `supabase/migrations` has been applied to the live project (checked 2026-12-06). For a new project, apply them in order. Then set the flag
 and the keys, and restart:
 
 | App | File | Variables |
 | --- | --- | --- |
 | Web | `apps/web/.env.local` | `NEXT_PUBLIC_COHIVRA_CLOUD=1`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
 | Mobile | `apps/mobile/.env.local` | `EXPO_PUBLIC_COHIVRA_CLOUD=1`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+
+To try online mode on this computer without touching the flag, run `npm run web:online` (port 3000). `npm run web` stays in personal mode.
 
 Git ignores `.env.local`. Only the **publishable** key belongs in an app. Online mode shows the data in Supabase, not
 the data saved on the device, and nothing is moved between them. Online files are limited to 50 MB.
@@ -51,6 +52,24 @@ Import reads .docx, .html, .md, .txt and .json. Complex Word layouts are simplif
 | Expo / EAS | No connector or CLI sign-in available. |
 
 Re-check the signed-in identity before creating or deploying anything.
+
+### Inviting people
+
+Settings > People > Invite by email. If the person already has an account they are added at once; if not, the invitation waits
+and they join automatically when they sign up (or continue with a social account) using **that same email address**, once
+the address is confirmed. "Email them" opens your own email program with a ready message. The link in it is the address the
+app runs at, so it only works for others once Cohivra is on the internet.
+
+### Social sign-in (Google, GitHub and others)
+
+A button appears only for providers listed in `NEXT_PUBLIC_SOCIAL_LOGINS` (for example `google,github`). For each one:
+
+1. Create the sign-in keys with the provider, in your own account (Google: Cloud console > APIs & Services > Credentials > OAuth client, type Web).
+2. In Supabase: Authentication > Providers, switch the provider on and paste its client ID and secret. Copy the callback URL shown there into the provider.
+3. In Supabase: Authentication > URL Configuration, set the Site URL and add the address the app runs at to the redirect list.
+4. Add the provider name to `NEXT_PUBLIC_SOCIAL_LOGINS` and restart.
+
+The phone app does not have social sign-in yet.
 
 ### First online sign-in
 

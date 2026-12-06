@@ -100,12 +100,10 @@ const toForm = (r: ReferenceDraft): typeof BLANK => ({ ...r, authors: r.authors.
 const split = (s: string, separator: string) => s.split(separator).map((x) => x.trim()).filter(Boolean);
 
 function AddReference({ onClose }: { onClose: () => void }) {
-  const { data, store, insert, error, fail } = useWorkspace();
+  const { data, insert, error } = useWorkspace();
   const [f, setF] = useState(BLANK);
   const [link, setLink] = useState("");
   const [many, setMany] = useState<ReferenceDraft[]>([]);
-  const [attachment, setAttachment] = useState<File | null>(null);
-  const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
 
@@ -115,8 +113,7 @@ function AddReference({ onClose }: { onClose: () => void }) {
     try { await work(); } catch (e) { setNote(e instanceof Error ? e.message : "That could not be read."); }
     setBusy("");
   }
-  function use(list: ReferenceDraft[], file: File | null) {
-    setAttachment(file);
+  function use(list: ReferenceDraft[]) {
     if (list.length > 1) { setMany(list); setNote(`${list.length} references found in this file.`); return; }
     setMany([]);
     setF(toForm(list[0]));
@@ -126,12 +123,12 @@ function AddReference({ onClose }: { onClose: () => void }) {
     const input = e.target;
     const file = input.files?.[0];
     input.value = "";
-    if (file) void fill("Reading the file…", async () => use(await readReferenceFile(file), /\.(pdf|docx)$/i.test(file.name) ? file : null));
+    if (file) void fill("Reading the file…", async () => use(await readReferenceFile(file)));
   }
   const fromLink = () => {
     if (link.trim()) void fill("Reading the link…", async () => {
-      const { reference, pdf } = await lookUp(link);
-      use([reference], pdf ? new File([pdf], `${reference.title.replace(/[^\p{L}\p{N} ]+/gu, "").slice(0, 60).trim() || "reference"}.pdf`, { type: "application/pdf" }) : null);
+      const { reference } = await lookUp(link);
+      use([reference]);
     });
   };
 
@@ -152,14 +149,6 @@ function AddReference({ onClose }: { onClose: () => void }) {
       ...f, title: f.title.trim(), authors: split(f.authors, ";"), tags: split(f.tags, ","), year: Number.parseInt(f.year, 10) || null,
       doi: f.doi.trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""), added_by: data.userId,
     });
-    if (ok && attachment && keep) {
-      try {
-        const mime = attachment.type || "application/octet-stream";
-        const version = 1 + Math.max(0, ...data.documents.filter((d) => d.name === attachment.name && !d.project_id).map((d) => d.version));
-        const path = await store.upload("documents", attachment.name, attachment, mime);
-        await insert("documents", { name: attachment.name, path, mime, size_bytes: attachment.size, version, uploaded_by: data.userId });
-      } catch (x) { fail(x); }
-    }
     setBusy("");
     if (ok) close();
   }
@@ -198,9 +187,6 @@ function AddReference({ onClose }: { onClose: () => void }) {
             {input("url", "Web address")}
             <Field label="Summary"><textarea className="field min-h-20" value={f.abstract} onChange={(e) => setF({ ...f, abstract: e.target.value })} /></Field>
             {input("tags", "Tags (separate with ,)")}
-            {attachment && (
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[0.9375rem]"><input type="checkbox" className="check" checked={keep} onChange={(e) => setKeep(e.target.checked)} /><span className="min-w-0 truncate">Also keep {attachment.name} in Files</span></label>
-            )}
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             <button className="btn-primary w-full" disabled={!!busy}>Save reference</button>
           </form>

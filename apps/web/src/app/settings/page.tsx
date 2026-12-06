@@ -1,6 +1,6 @@
 "use client";
-import { useState, type ChangeEvent, type FormEvent } from "react";
-import { ACCENTS, themeColors, type AccentName, type Role, type ThemeMode } from "@cohivra/shared";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { ACCENTS, addSampleData, removeSampleData, SAMPLE_KEY, themeColors, type AccentName, type Invite, type Role, type SampleManifest, type ThemeMode } from "@cohivra/shared";
 import { useWorkspace } from "@cohivra/shared/react";
 import { AddPerson } from "@/components/AddPerson";
 import { Icon } from "@/components/icons";
@@ -15,10 +15,11 @@ export default function Settings() {
   return (
     <PageTransition>
       <PageHeader title="Settings" note="Appearance, sharing, backup and people." />
-      <div className="max-w-2xl space-y-8">
+      <div className="max-w-4xl space-y-10">
         <Appearance />
         <Share />
         {!supabase && <Backup />}
+        {!supabase && <SampleData />}
         <People />
       </div>
     </PageTransition>
@@ -31,7 +32,7 @@ function Appearance() {
   return (
     <section>
       <SectionTitle>Appearance</SectionTitle>
-      <div className="card space-y-4 p-4">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-[0.9375rem] font-medium">Mode</span>
           <Segmented label="Mode" value={theme.mode} onChange={(mode) => setTheme({ mode })} options={modes} />
@@ -81,7 +82,7 @@ function Share() {
   return (
     <section id="share">
       <SectionTitle>Share my work</SectionTitle>
-      <div className="card space-y-3 p-4">
+      <div className="space-y-3">
         <p className="text-sm text-muted">Makes a view-only page you can send to someone. They open it in any browser without an account, and cannot change your work. It does not update by itself.</p>
         {items.length ? <div className="max-h-64 overflow-y-auto">{items.map((x) => <div key={x.id}>{tick(x.label, !skipped.includes(x.id), (on) => setSkipped(on ? skipped.filter((id) => id !== x.id) : [...skipped, x.id]), x.kind)}</div>)}</div> : <p className="text-sm">Create a project, meeting or document first.</p>}
         <div className="border-t border-line pt-2">
@@ -113,7 +114,7 @@ function Backup() {
   return (
     <section>
       <SectionTitle>Backup</SectionTitle>
-      <div className="card space-y-3 p-4">
+      <div className="space-y-3">
         <p className="text-sm text-muted">Your work is saved in this browser on this computer. Clearing browser data removes it, so download a backup now and then.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-primary" disabled={busy} onClick={() => void save()}><Icon name="download" className="size-4" />Download backup</button>
@@ -124,14 +125,84 @@ function Backup() {
   );
 }
 
+/** A message for the invited person, opened in the user's own email program. */
+const inviteMail = (email: string, workspace: string) => {
+  const body = `I added you to "${workspace}" on Cohivra.\n\nOpen ${window.location.origin} and create an account${SOCIAL_HINT} with this email address: ${email}\nYou will join automatically.`;
+  return `mailto:${email}?subject=${encodeURIComponent("Join me on Cohivra")}&body=${encodeURIComponent(body)}`;
+};
+const SOCIAL_HINT = (process.env.NEXT_PUBLIC_SOCIAL_LOGINS ?? "").trim() ? " (or continue with a social account)" : "";
+
+/** Made-up projects, meetings and documents of every kind, for trying the app out. Only in the personal mode. */
+function SampleData() {
+  const { store, refresh, fail } = useWorkspace();
+  // The settings page only draws once the workspace has loaded in the browser, so reading the saved list here is safe.
+  const [made, setMade] = useState<SampleManifest | null>(() => {
+    try { return typeof localStorage === "undefined" ? null : JSON.parse(localStorage.getItem(SAMPLE_KEY) ?? "null"); } catch { return null; }
+  });
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  if (store.mode !== "local") return null;
+  async function add() {
+    setBusy(true);
+    setNote("");
+    try {
+      const list = await addSampleData(store);
+      localStorage.setItem(SAMPLE_KEY, JSON.stringify(list));
+      setMade(list);
+      await refresh();
+      setNote("Added. Look in Projects, Tickets and Workspace.");
+    } catch (e) { fail(e); }
+    setBusy(false);
+  }
+  async function remove() {
+    if (!made || !window.confirm("Remove the sample projects, meetings, documents and files? Your own work is not touched.")) return;
+    setBusy(true);
+    try {
+      await removeSampleData(store, made);
+      localStorage.removeItem(SAMPLE_KEY);
+      setMade(null);
+      await refresh();
+      setNote("The sample data is gone.");
+    } catch (e) { fail(e); }
+    setBusy(false);
+  }
+  return (
+    <section>
+      <SectionTitle>Sample data</SectionTitle>
+      <div className="space-y-3">
+        <p className="text-sm text-muted">Fill this workspace with made-up work to look around: two projects, people, tasks and tickets with screenshots, meetings with agendas, notes and minutes, documents of every kind, files, a recording and references. Your own work is kept apart and can stay.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-primary" disabled={busy || !!made} onClick={() => void add()}>{busy && !made ? "Adding…" : "Add sample data"}</button>
+          {made && <button type="button" className="btn-quiet" disabled={busy} onClick={() => void remove()}>Remove sample data</button>}
+          {note && <span role="status" className="text-sm text-signal">{note}</span>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function People() {
   const { data, store, addMember } = useWorkspace();
   const [form, setForm] = useState({ email: "", role: "member" as Role });
+  const [waiting, setWaiting] = useState<Invite[]>([]);
+  const [note, setNote] = useState("");
   const myRole = data.members.find((m) => m.user_id === data.userId)?.role;
   const canInvite = store.mode === "cloud" && (myRole === "owner" || myRole === "admin");
+  useEffect(() => {
+    if (canInvite) void store.invites?.().then(setWaiting, () => setWaiting([]));
+  }, [canInvite, store]);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (await addMember(form.email, form.role, "")) setForm({ ...form, email: "" });
+    const email = form.email.trim();
+    if (!(await addMember(email, form.role, ""))) return;
+    const list = (await store.invites?.().catch(() => [])) ?? [];
+    setWaiting(list);
+    setNote(list.some((i) => i.email === email.toLowerCase()) ? `${email} has no account yet. They join as soon as they sign up with this email.` : `${email} was added.`);
+    setForm({ ...form, email: "" });
+  }
+  async function cancel(email: string) {
+    await store.cancelInvite?.(email);
+    setWaiting((list) => list.filter((i) => i.email !== email));
   }
   return (
     <section>
@@ -147,11 +218,31 @@ function People() {
       </ul>
       <AddPerson />
       {canInvite && (
-        <form onSubmit={submit} className="card space-y-3 p-4">
-          <Field label="Email of someone with a Cohivra account"><input className="field" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-          <Segmented label="Role" value={form.role} onChange={(role) => setForm({ ...form, role })} options={[{ id: "member", label: "Can edit" }, { id: "viewer", label: "Can view" }]} />
-          <button className="btn-primary">Add person</button>
-        </form>
+        <>
+          <form onSubmit={submit} className="space-y-3">
+            <Field label="Invite by email"><input className="field" type="email" required autoComplete="off" value={form.email} onChange={(e) => { setForm({ ...form, email: e.target.value }); setNote(""); }} /></Field>
+            <Segmented label="Role" value={form.role} onChange={(role) => setForm({ ...form, role })} options={[{ id: "member", label: "Can edit" }, { id: "viewer", label: "Can view" }]} />
+            <button className="btn-primary">Invite</button>
+            {note && <p role="status" className="text-sm text-signal">{note}</p>}
+          </form>
+          {waiting.length > 0 && (
+            <div className="mt-6">
+              <h3 className="mb-1 text-[0.9375rem] font-semibold">Waiting to join</h3>
+              <ul className="group-list">
+                {waiting.map((i) => (
+                  <li key={i.email} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
+                    <span className="min-w-0 flex-1 truncate text-[0.9375rem]">{i.email}<span className="ml-2 text-[0.8125rem] text-muted">{i.role === "viewer" ? "Can view" : "Can edit"}</span></span>
+                    <a className="btn-quiet" href={inviteMail(i.email, data.workspace.name)}><Icon name="mail" className="size-4" />Email them</a>
+                    <button type="button" className="btn-quiet" onClick={() => void cancel(i.email)}>Cancel</button>
+                  </li>
+                ))}
+              </ul>
+              {typeof window !== "undefined" && /^(localhost|127\.|\[::1\])/.test(window.location.hostname) && (
+                <p className="mt-2 text-sm text-muted">This address only works on your computer. Put Cohivra on the internet before sending the link to someone else.</p>
+              )}
+            </div>
+          )}
+        </>
       )}
       {supabase && <button type="button" className="btn-quiet mt-3" onClick={() => void supabase?.auth.signOut()}><Icon name="signOut" className="size-4" />Sign out</button>}
     </section>

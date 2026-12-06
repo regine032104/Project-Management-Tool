@@ -60,7 +60,7 @@ export function MeetingDetails({ meeting, onDelete }: { meeting: Meeting; onDele
         <button type="button" className="btn-quiet" title="A calendar file for Google Calendar, Outlook or Apple Calendar, with your reminder" onClick={() => void calendar()}><Icon name="calendar" className="size-4" />Add to calendar</button>
         <button type="button" className="btn-quiet" title="Opens an email to the participants who have an email address" onClick={invite}><Icon name="mail" className="size-4" />Email invitation</button>
       </div>
-      <form onSubmit={(e) => void save(e)} className="card p-4 sm:p-5">
+      <form onSubmit={(e) => void save(e)}>
         <fieldset disabled={!canEdit} className="space-y-5">
           <Field label="Title"><input className="field" required pattern=".*\S.*" value={value.title} onChange={(e) => set({ title: e.target.value })} /></Field>
           <Field label="Description"><textarea className="field min-h-20" value={value.description ?? ""} onChange={(e) => set({ description: e.target.value })} /></Field>
@@ -129,7 +129,7 @@ export function MeetingDetails({ meeting, onDelete }: { meeting: Meeting; onDele
       {meeting.approved_at && (
         <section>
           <SectionTitle>Approval</SectionTitle>
-          <p className="card px-4 py-3 text-[0.9375rem]">Minutes approved by {memberName(data, meeting.approved_by ?? null)} on {formatDateTime(meeting.approved_at)}.</p>
+          <p className="border-l-2 border-accent pl-3 text-[0.9375rem]">Minutes approved by {memberName(data, meeting.approved_by ?? null)} on {formatDateTime(meeting.approved_at)}.</p>
         </section>
       )}
     </div>

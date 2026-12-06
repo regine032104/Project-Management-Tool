@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { createCloudStore, createWorkspace, listWorkspaces, type CohivraStore, type Workspace } from "@cohivra/shared";
+import type { Provider } from "@supabase/supabase-js";
+import { claimInvites, createCloudStore, createWorkspace, listWorkspaces, type CohivraStore, type Workspace } from "@cohivra/shared";
 import { useWorkspace, WorkspaceProvider } from "@cohivra/shared/react";
 import { createWebStore } from "@/lib/local";
 import { supabase } from "@/lib/supabase";
@@ -76,7 +77,7 @@ function Frame({ children }: { children: ReactNode }) {
         {supabase && <button className="pressable mx-3 mb-4 mt-auto flex h-11 items-center gap-3 rounded-xl px-3 text-[0.9375rem] font-medium text-muted hover:bg-sunken/70 hover:text-ink" onClick={() => void supabase?.auth.signOut()}><Icon name="signOut" />Sign out</button>}
       </aside>
 
-      <main id="main" className={`mx-auto w-full min-w-0 px-4 pb-[calc(var(--tabbar-height)+env(safe-area-inset-bottom)+1.5rem)] pt-5 md:pb-12 ${ticketDetail ? "md:px-5" : "max-w-6xl md:px-9 md:pt-10"}`}>
+      <main id="main" className={`mx-auto w-full min-w-0 px-4 pb-[calc(var(--tabbar-height)+env(safe-area-inset-bottom)+1.5rem)] pt-5 md:pb-12 ${ticketDetail ? "md:px-5" : "md:px-10 md:pt-10"}`}>
         {!canEdit && <p className="mb-4 rounded-2xl bg-sunken px-4 py-3 text-sm">You can look at this work but not change it.</p>}
         {error && (
           <div role="alert" className="rise mb-4 flex items-center justify-between gap-3 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
@@ -120,7 +121,8 @@ function WorkspaceGate({ userId, children }: { userId: string; children: ReactNo
   const [workspaces, setWorkspaces] = useState<Workspace[]>();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const load = useCallback(() => listWorkspaces(supabase!).then(setWorkspaces, (e: Error) => setError(e.message)), []);
+  // Anyone who was invited by email joins first, so their workspace is already there when the list loads.
+  const load = useCallback(() => claimInvites(supabase!).then(() => listWorkspaces(supabase!)).then(setWorkspaces, (e: Error) => setError(e.message)), []);
   useEffect(() => { void load(); }, [load]);
   const workspace = workspaces?.[0];
   const store = useMemo(() => (workspace ? createCloudStore(supabase!, workspace, userId) : null), [workspace, userId]);
@@ -138,7 +140,7 @@ function WorkspaceGate({ userId, children }: { userId: string; children: ReactNo
   }
   return (
     <Centered>
-      <form onSubmit={create} className="card space-y-4 p-6 text-left shadow-[var(--shadow-float)]">
+      <form onSubmit={create} className="space-y-4 text-left">
         <h1 className="text-2xl font-bold tracking-[-0.02em]">Name your workspace</h1>
         <Field label="Workspace name"><input className="field" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
@@ -148,6 +150,10 @@ function WorkspaceGate({ userId, children }: { userId: string; children: ReactNo
     </Centered>
   );
 }
+
+const SOCIAL_NAMES: Record<string, string> = { google: "Google", github: "GitHub", apple: "Apple", azure: "Microsoft", facebook: "Facebook", discord: "Discord", linkedin_oidc: "LinkedIn" };
+/** The social accounts switched on in Supabase, listed in NEXT_PUBLIC_SOCIAL_LOGINS (for example "google,github"). Nothing shows until one is. */
+const SOCIAL = (process.env.NEXT_PUBLIC_SOCIAL_LOGINS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 function SignIn() {
   const [creating, setCreating] = useState(false);
@@ -173,7 +179,7 @@ function SignIn() {
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
   return (
     <Centered>
-      <form onSubmit={submit} className="card space-y-4 p-6 text-left shadow-[var(--shadow-float)]">
+      <form onSubmit={submit} className="space-y-4 text-left">
         <div className="pb-1 text-center">
           <h1 className="font-serif text-4xl text-accent">Cohivra</h1>
           <p className="mt-1 text-[0.9375rem] text-muted">{creating ? "Create your account" : "Sign in to your workspace"}</p>
@@ -184,6 +190,17 @@ function SignIn() {
         {message && <p role="status" className="rise text-sm text-signal">{message}</p>}
         <button className="btn-primary w-full" disabled={busy}>{creating ? "Create account" : "Sign in"}</button>
         <button type="button" className="pressable min-h-11 w-full text-sm font-semibold text-accent" onClick={() => { setCreating(!creating); setMessage(""); }}>{creating ? "I already have an account" : "Create an account"}</button>
+        {SOCIAL.length > 0 && (
+          <div className="space-y-2 border-t border-line pt-4">
+            <p className="text-center text-[0.8125rem] text-muted">or use an account you already have</p>
+            {SOCIAL.map((provider) => (
+              <button key={provider} type="button" className="btn-quiet w-full" onClick={async () => {
+                const { error } = await supabase!.auth.signInWithOAuth({ provider: provider as Provider, options: { redirectTo: window.location.origin } });
+                if (error) setMessage(error.message);
+              }}>Continue with {SOCIAL_NAMES[provider] ?? provider}</button>
+            ))}
+          </div>
+        )}
       </form>
     </Centered>
   );

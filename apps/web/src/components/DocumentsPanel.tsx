@@ -1,15 +1,20 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { bodyText, documentProject, FILE_KINDS, formatDateTime, isTicket, kindLabel, loadBody, PAGE_KINDS, savePage, TEMPLATES, type Page, type PageBody, type PageKind } from "@cohivra/shared";
+import { useDeferredValue, useEffect, useState, type FormEvent } from "react";
+import { archivedProjects, bodyText, documentProject, formatDateTime, isTicket, kindLabel, loadBody, savePage, TEMPLATES, type Page, type PageBody, type PageKind } from "@cohivra/shared";
 import { useWorkspace } from "@cohivra/shared/react";
-import { AddFiles, useFileUpload } from "@/components/Files";
-import { WorkspaceFiles } from "@/components/WorkspaceFiles";
 import { Icon } from "@/components/icons";
-import { Empty, Field, Filter, FilterBar, Glide, Modal, SearchField } from "@/components/ui";
+import { Empty, Field, Filter, Glide, Modal, SearchField } from "@/components/ui";
 
-const IMPORTS = ".docx,.html,.htm,.md,.txt,.json";
+const DOCUMENT_TYPES: { id: string; label: string; kinds: PageKind[] }[] = [
+  { id: "doc", label: "Document", kinds: ["doc"] },
+  { id: "note", label: "Notes", kinds: ["note", "meeting_notes"] },
+  { id: "proposal", label: "Proposal", kinds: ["proposal"] },
+  { id: "report", label: "Report", kinds: ["report"] },
+  { id: "documentation", label: "Project or task documentation", kinds: ["project", "task"] },
+  { id: "agenda", label: "Agenda", kinds: ["agenda"] },
+];
 
 /** Creates a document with its first contents. */
 function useNewPage() {
@@ -26,35 +31,35 @@ function useNewPage() {
   };
 }
 
-export function DocumentsPanel({ project, view }: { project: string; view: "documents" | "files" }) {
-  const { canEdit } = useWorkspace();
+export function DocumentsPanel({ project, onProjectChange }: { project: string; onProjectChange: (id: string) => void }) {
+  const { data, canEdit } = useWorkspace();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const [creating, setCreating] = useState(false);
   const filtering = !!(query || project || kind);
-  const written = view === "documents";
+  const archived = archivedProjects(data);
   return (
-    <section aria-label={written ? "Documents" : "Files"}>
-      <div className="flex flex-wrap items-start justify-between gap-x-4">
-        <FilterBar active={!!(query || kind)} onClear={() => { setQuery(""); setKind(""); }}>
-          <SearchField label={written ? "Search documents" : "Search files"} placeholder={written ? "Search titles and text" : "Search files"} className="max-w-64" value={query} onChange={(e) => setQuery(e.target.value)} />
-          {written
-            ? <Filter label="Type" value={kind} onChange={setKind} options={[{ id: "", label: "All types" }, ...PAGE_KINDS.filter((k) => k.id !== "ticket")]} />
-            : <Filter label="File type" value={kind} onChange={setKind} options={[{ id: "", label: "All types" }, ...FILE_KINDS, { id: "link", label: "Links" }]} />}
-        </FilterBar>
-        {canEdit && <div className="mb-4 flex flex-wrap gap-2">
-          {written ? (
-            <>
-              <Importer projectId={project || null} />
-              <button className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />New document</button>
-            </>
-          ) : <AddFiles home={{ project_id: project || null }} />}
+    <section aria-label="Documents">
+      <div className="mb-4 flex flex-wrap items-center gap-2.5" role="search" aria-label="Filter documents">
+        <div className="w-full sm:min-w-48 sm:flex-1 sm:basis-48">
+          <SearchField label="Search documents" placeholder="Search titles and text" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        <Filter label="Type" value={kind === "mom" ? "" : kind} onChange={setKind} options={[{ id: "", label: "All types" }, ...DOCUMENT_TYPES]} />
+        <button type="button" title="Minutes of meeting" className={`btn-quiet ${kind === "mom" ? "bg-accent-soft!" : ""}`} aria-pressed={kind === "mom"}
+          onClick={() => setKind(kind === "mom" ? "" : "mom")}>MOM</button>
+        <Filter label="Project" value={project} onChange={onProjectChange}
+          options={[{ id: "", label: "All projects" }, ...data.projects.filter((p) => !archived.has(p.id)).map((p) => ({ id: p.id, label: p.name }))]} />
+        {(query || kind || project) && <button type="button" className="btn-quiet" onClick={() => {
+          setQuery("");
+          setKind("");
+          onProjectChange("");
+        }}><Icon name="close" className="size-3.5" />Clear filters</button>}
+        {canEdit && <div className="ml-auto shrink-0">
+          <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />New document</button>
         </div>}
       </div>
       <div className="rise">
-        {written
-          ? <Written query={query} project={project} kind={kind} filtering={filtering} />
-          : <WorkspaceFiles query={query} project={project} kind={kind} />}
+        <Written query={query} project={project} kind={kind} filtering={filtering} />
       </div>
       {creating && <NewDocument projectId={project} onClose={() => setCreating(false)} />}
     </section>
@@ -78,8 +83,11 @@ function Written({ query, project, kind, filtering }: { query: string; project: 
   }, [searching, pages, store, fail]);
 
   const hidden = new Set(data.tasks.filter(isTicket).map((t) => t.id));
+  // Documents of a finished project are in the archive.
+  const archived = archivedProjects(data);
+  const kinds = kind === "mom" ? ["mom"] : DOCUMENT_TYPES.find((type) => type.id === kind)?.kinds;
   const shown = pages
-    .filter((p) => !(p.task_id && hidden.has(p.task_id)) && (!project || documentProject(p, data.meetings) === project) && (!kind || p.kind === kind)
+    .filter((p) => !(p.task_id && hidden.has(p.task_id)) && (project ? documentProject(p, data.meetings) === project : !archived.has(documentProject(p, data.meetings) ?? "")) && (!kinds || kinds.includes(p.kind))
       && (!needle || `${p.title} ${p.excerpt}`.toLowerCase().includes(needle) || words[p.id]?.includes(needle)))
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 
@@ -89,7 +97,7 @@ function Written({ query, project, kind, filtering }: { query: string; project: 
     && (!project || meeting.project_id === project) && `minutes ${meeting.title}`.toLowerCase().includes(needle))
     .sort((a, b) => b.starts_at.localeCompare(a.starts_at)) : [];
 
-  if (!shown.length && !missing.length) return <Empty icon="documents">{filtering ? "No documents match." : "No documents yet. Start one from a template, or import a Word file."}</Empty>;
+  if (!shown.length && !missing.length) return <Empty icon="documents">{filtering ? "No documents match." : "No documents yet."}</Empty>;
   return (
     <ul className="group-list">
       {shown.map((p) => (
@@ -121,38 +129,6 @@ function Written({ query, project, kind, filtering }: { query: string; project: 
         </Link>
       </li>)}
     </ul>
-  );
-}
-
-function Importer({ projectId }: { projectId: string | null }) {
-  const { fail } = useWorkspace();
-  const newPage = useNewPage();
-  const keepSource = useFileUpload({ project_id: projectId });
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  async function open(e: ChangeEvent<HTMLInputElement>) {
-    const input = e.target;
-    const file = input.files?.[0];
-    if (!file) return;
-    setBusy(true);
-    try {
-      const { importDocument } = await import("@cohivra/editor");
-      const result = await importDocument(file);
-      const page = await newPage(result.title, "doc", projectId, result.body, false);
-      if (page) {
-        try { await keepSource(file); } catch (e) { fail(e); }
-        if (result.notes.length) window.alert(result.notes.join("\n"));
-        router.push(`/documents/${page.id}`, { transitionTypes: ["nav-forward"] });
-      }
-    } catch (x) { fail(x instanceof Error && x.message.startsWith("Cohivra") ? x : new Error(`${file.name} could not be opened. It may be damaged or password protected.`)); }
-    input.value = "";
-    setBusy(false);
-  }
-  return (
-    <label className="btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent has-disabled:opacity-50">
-      <Icon name="upload" className="size-4" />{busy ? "Opening…" : "Import"}
-      <input type="file" accept={IMPORTS} className="sr-only" disabled={busy} onChange={open} />
-    </label>
   );
 }
 

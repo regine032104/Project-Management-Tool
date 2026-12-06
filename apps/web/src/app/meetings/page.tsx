@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { archivedProjects } from "@cohivra/shared";
 import { useWorkspace } from "@cohivra/shared/react";
 import { DocumentsPanel } from "@/components/DocumentsPanel";
 import { MeetingsPanel } from "@/components/MeetingsPanel";
@@ -11,7 +12,6 @@ import { Filter, PageHeader, PageTransition } from "@/components/ui";
 const VIEWS = [
   { id: "meetings", label: "Meetings", icon: "meetings" },
   { id: "documents", label: "Documents", icon: "documents" },
-  { id: "files", label: "Files", icon: "paperclip" },
 ] as const;
 
 function changeQuery(key: "view" | "project", value: string) {
@@ -32,6 +32,7 @@ function Workspace() {
   const asked = useSearchParams();
   const view = VIEWS.find((item) => item.id === asked.get("view"))?.id ?? "meetings";
   const project = data.projects.find((item) => item.id === asked.get("project"))?.id ?? "";
+  const archived = archivedProjects(data);
 
   function href(nextView: typeof view) {
     const params = new URLSearchParams();
@@ -44,8 +45,8 @@ function Workspace() {
   return (
     <PageTransition>
       <PageHeader title="Workspace">
-        {!!data.projects.length && <Filter label="Project" value={project}
-          options={[{ id: "", label: "All projects" }, ...data.projects.map((item) => ({ id: item.id, label: item.name }))]}
+        {view !== "documents" && !!data.projects.length && <Filter label="Project" value={project}
+          options={[{ id: "", label: "All projects" }, ...data.projects.filter((item) => item.id === project || !archived.has(item.id)).map((item) => ({ id: item.id, label: item.name }))]}
           onChange={(id) => changeQuery("project", id)} />}
       </PageHeader>
       <nav aria-label="Workspace views" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
@@ -57,7 +58,7 @@ function Workspace() {
           </Link>
         ))}
       </nav>
-      {view === "meetings" ? <MeetingsPanel project={project} /> : <DocumentsPanel key={view} view={view} project={project} />}
+      {view === "meetings" ? <MeetingsPanel project={project} /> : <DocumentsPanel project={project} onProjectChange={(id) => changeQuery("project", id)} />}
     </PageTransition>
   );
 }

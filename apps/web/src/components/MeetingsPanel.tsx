@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useState, ViewTransition, type CSSProperties, type FormEvent } from "react";
-import { formatDateTime, localDate, localZone, meetingGroups, memberName, type Meeting } from "@cohivra/shared";
+import { archivedProjects, formatDateTime, localDate, localZone, meetingGroups, memberName, type Meeting } from "@cohivra/shared";
 import { useWorkspace } from "@cohivra/shared/react";
 import { Attendees } from "@/components/Attendees";
 import { TableGroup } from "@/components/Board";
@@ -19,7 +19,9 @@ export function MeetingsPanel({ project }: { project: string }) {
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const meetings = useDeferredValue(data.meetings);
-  const matches = (m: Meeting) => (!project || m.project_id === project)
+  // Meetings of a finished project are in the archive.
+  const archived = archivedProjects(data);
+  const matches = (m: Meeting) => (project ? m.project_id === project : !(m.project_id && archived.has(m.project_id)))
     && `${m.title} ${m.description ?? ""} ${m.location} ${m.agenda} ${m.minutes} ${m.decisions} ${m.transcript ?? ""} ${data.pages.filter((p) => p.meeting_id === m.id).map((p) => p.excerpt).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase());
   const filtering = !!(query || project);
   const listed = (view === "attended" ? meetings.filter((m) => m.attendee_ids.includes(data.userId)) : meetings).filter(matches);

@@ -1,4 +1,4 @@
-import type { Bucket, Role, Snapshot, TableName, Tables } from './types';
+import type { Bucket, Invite, Role, Snapshot, TableName, Tables } from './types';
 
 export type Draft<K extends TableName> = Partial<Tables[K]>;
 
@@ -17,6 +17,9 @@ export interface CohivraStore {
   writeBody(id: string, body: string): Promise<void>;
   removeBody(id: string): Promise<void>;
   addMember(email: string, role: Role, name: string): Promise<void>;
+  /** Online only: people invited by email who have not signed up yet, and a way to take an invitation back. */
+  invites?(): Promise<Invite[]>;
+  cancelInvite?(email: string): Promise<void>;
   /** Calls back when someone else changes data. Returns an unsubscribe function. */
   subscribe(onChange: () => void): () => void;
 }

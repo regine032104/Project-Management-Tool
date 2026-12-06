@@ -169,7 +169,7 @@ export function createLocalStore({ storage, files, initial = emptyWorkspace, loc
 /** Mirrors the column defaults in the database schema. */
 function defaults(table: TableName, s: Snapshot): Record<string, unknown> {
   const map: Record<TableName, Record<string, unknown>> = {
-    projects: { description: '' },
+    projects: { description: '', status: null, due_date: null },
     sprints: { goal: '', starts_on: null, ends_on: null, state: 'planned' },
     tasks: { sprint_id: null, meeting_id: null, description: '', type: 'task', status: 'todo', priority: 'medium', assignee_id: null, due_date: null, points: null },
     comments: { author_id: s.userId },

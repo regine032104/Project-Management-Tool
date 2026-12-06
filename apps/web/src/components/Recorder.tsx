@@ -163,9 +163,9 @@ export function Recorder({ meetingId, locked, onSpeech, onActiveChange }: {
   return (
     <section>
       <SectionTitle>Recordings</SectionTitle>
-      <div className="card overflow-hidden">
+      <div>
         {canEdit && (!locked || live) && (
-          <div className="flex flex-col items-center gap-3 border-b border-line p-4 text-center">
+          <div className="flex flex-col items-center gap-3 border-b border-line py-5 text-center">
             {/* The red disc folds into a stop square while recording, as in Voice Memos. */}
             <button type="button" aria-label={action} onClick={live ? stop : start} disabled={!live && (state !== "idle" || !agreed)}
               className="pressable flex size-18 items-center justify-center rounded-full border-4 border-line disabled:cursor-not-allowed disabled:opacity-40">

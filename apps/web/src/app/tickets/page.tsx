@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useState, type FormEvent } from "react";
-import { isTicket, memberName, PRIORITIES, priorityLabel, projectKey, STATUSES, statusColors, statusLabel, type Task } from "@cohivra/shared";
+import { archivedProjects, isTicket, memberName, PRIORITIES, priorityLabel, projectKey, STATUSES, statusColors, statusLabel, type Task } from "@cohivra/shared";
 import { useWorkspace } from "@cohivra/shared/react";
 import { CellLabel } from "@/components/Board";
 import { Icon } from "@/components/icons";
@@ -21,10 +21,12 @@ export default function Tickets() {
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const tasks = useDeferredValue(data.tasks);
+  // Tickets of a finished project are in the archive.
+  const archived = archivedProjects(data);
   const pages = useDeferredValue(data.pages);
   const text = (t: Task) => `${t.title} ${t.description} ${pages.find((p) => p.task_id === t.id && p.kind === "ticket")?.excerpt ?? ""}`.toLowerCase();
   const shown = tasks
-    .filter((t) => isTicket(t) && (view === "all" || (view === "done") === (t.status === "done")) && (!project || t.project_id === project)
+    .filter((t) => isTicket(t) && (project || !archived.has(t.project_id)) && (view === "all" || (view === "done") === (t.status === "done")) && (!project || t.project_id === project)
       && (!status || t.status === status) && (!priority || t.priority === priority) && (!person || (t.assignee_id ?? "none") === person)
       && text(t).includes(query.trim().toLowerCase()))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -47,7 +49,7 @@ export default function Tickets() {
       </div>
       <FilterBar active={filtering} onClear={() => { setQuery(""); setProject(""); setStatus(""); setPriority(""); setPerson(""); }}>
         <SearchField label="Search tickets" placeholder="Search tickets" className="max-w-64" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {!!data.projects.length && <Filter label="Project" value={project} onChange={setProject} options={[{ id: "", label: "All projects" }, ...data.projects.map((p) => ({ id: p.id, label: p.name }))]} />}
+        {!!data.projects.length && <Filter label="Project" value={project} onChange={setProject} options={[{ id: "", label: "All projects" }, ...data.projects.filter((p) => !archived.has(p.id)).map((p) => ({ id: p.id, label: p.name }))]} />}
         {view !== "done" && <Filter label="Status" value={status} onChange={setStatus} options={[{ id: "", label: "Any status" }, ...STATUSES.filter((s) => view === "all" || s.id !== "done")]} />}
         <Filter label="Priority" value={priority} onChange={setPriority} options={[{ id: "", label: "Any priority" }, ...PRIORITIES.map((p) => ({ id: p, label: priorityLabel(p) }))]} />
         {data.members.length > 1 && <Filter label="Person" value={person} onChange={setPerson} options={[{ id: "", label: "Anyone" }, { id: "none", label: "Nobody yet" }, ...data.members.map((m) => ({ id: m.user_id, label: m.full_name }))]} />}

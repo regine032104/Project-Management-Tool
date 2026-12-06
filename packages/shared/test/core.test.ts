@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACCENTS, BOARD_GROUPS, createLocalStore, dashboard, emptyWorkspace, filterTasks, findDoi, formatCitation, formatDuration, fromCrossref, fromHtml, fromPdfBytes, lookupLink, meetingGroups, minutesOfMeeting, momState, palette, parseBibTeX, parseReferenceList, positionFor, projectKey, recordingFileName, safeFileName, safeUrl, seed, sharePage, themeColors, toBibTeX, type AccentName, type FetchedPage } from '../src/index';
+import { ACCENTS, addSampleData, archivedProjects, BOARD_GROUPS, createLocalStore, dashboard, doesTask, emptyWorkspace, filterTasks, findDoi, formatCitation, formatDuration, fromCrossref, fromHtml, fromPdfBytes, lookupLink, meetingGroups, minutesOfMeeting, momState, PAGE_KINDS, palette, parseBibTeX, parseReferenceList, positionFor, projectKey, recordingFileName, removeSampleData, safeFileName, safeUrl, seed, sharePage, themeColors, toBibTeX, type AccentName, type FetchedPage } from '../src/index';
 
 const ref = seed().library_references[0];
 
@@ -23,6 +23,13 @@ test('BibTeX handles nested braces, quotes, bare values and several entries', ()
   assert.equal(list.length, 2);
   assert.equal(list[0].title, 'The TeX book');
   assert.equal(list[0].year, 1984);
+});
+
+test('only the person doing a task writes its work; with nobody assigned anyone can', () => {
+  const task = (assignee_id: string | null) => ({ assignee_id }) as Parameters<typeof doesTask>[0];
+  assert.equal(doesTask(task(null), 'me'), true);
+  assert.equal(doesTask(task('me'), 'me'), true);
+  assert.equal(doesTask(task('john'), 'me'), false);
 });
 
 test('card positions land between neighbours', () => {
@@ -209,4 +216,47 @@ test('minutes of meeting list the recordings', () => {
   const data = seed();
   data.recordings.push({ id: 'rec', workspace_id: 'demo-ws', meeting_id: 'mt-2', path: 'x', mime: 'audio/webm', duration_seconds: 65, size_bytes: 1, created_by: 'you', created_at: data.meetings[1].created_at });
   assert.match(minutesOfMeeting(data, 'mt-2'), /RECORDINGS\n- .*1:05, recorded by You/);
+});
+
+test('sample data fills every kind of document, links work to its people, and it can be taken out again', async () => {
+  const { options, saved, files } = memory();
+  const store = createLocalStore(options);
+  const made = await addSampleData(store);
+  const s = await store.load();
+  assert.equal(s.projects.length, 2);
+  assert.ok(s.members.length >= 5);
+  const kinds = new Set(s.pages.map((p) => p.kind));
+  for (const kind of PAGE_KINDS) assert.ok(kinds.has(kind.id), `no ${kind.id} document`);
+  // Every document has text, and every task document points at a real task.
+  for (const page of s.pages) {
+    assert.ok(saved.get(`cohivra.body.${page.id}`), `${page.title} has no body`);
+    if (page.task_id) assert.ok(s.tasks.some((t) => t.id === page.task_id));
+    if (page.meeting_id) assert.ok(s.meetings.some((m) => m.id === page.meeting_id));
+  }
+  assert.ok(s.tasks.some((t) => t.type === 'bug') && s.tasks.some((t) => t.meeting_id), 'tickets and meeting action items');
+  assert.deepEqual([...new Set(s.meetings.map((m) => m.status))].sort(), ['cancelled', 'held', 'scheduled']);
+  assert.ok(s.meetings.some((m) => m.approved_at) && s.meetings.some((m) => m.has_mom && !m.approved_at));
+  assert.equal(s.recordings.length, 1);
+  assert.ok(s.documents.length >= 4 && s.library_references.length >= 5 && s.sprints.length === 3);
+  // A document someone else is writing carries comments on highlighted words.
+  const commented = s.pages.filter((p) => saved.get(`cohivra.body.${p.id}`)?.includes('"comments"'));
+  assert.ok(commented.length >= 2);
+  await assert.rejects(addSampleData(store), /already here/);
+
+  await removeSampleData(store, made);
+  const after = await store.load();
+  for (const table of ['projects', 'sprints', 'tasks', 'comments', 'meetings', 'recordings', 'documents', 'library_references', 'pages'] as const) assert.equal(after[table].length, 0, table);
+  assert.equal(files.size, 0);
+  assert.deepEqual([...saved.keys()].filter((k) => k.startsWith('cohivra.body.')), []);
+});
+
+test("a project is archived once it has tasks and all of them are done, and comes back when one reopens", () => {
+  const project = (id: string) => ({ id, workspace_id: "w", key: id, name: id, description: "", created_at: "" });
+  const task = (id: string, project_id: string, status: "done" | "todo") => ({ id, project_id, status }) as never;
+  const projects = [project("a"), project("b"), project("c")];
+  const tasks = [task("1", "a", "done"), task("2", "a", "done"), task("3", "b", "done"), task("4", "b", "todo")];
+  // "a" is finished, "b" still has work, "c" has no tasks yet.
+  assert.deepEqual([...archivedProjects({ projects, tasks })], ["a"]);
+  tasks.push(task("5", "a", "todo"));
+  assert.deepEqual([...archivedProjects({ projects, tasks })], []);
 });

@@ -110,11 +110,11 @@ textarea.field { field-sizing: content; resize: vertical; }
   &:hover:not(:disabled) { background: var(--c-danger-soft); }
 }
 
-/* Grouped inset list: rows share one surface, divided by inset hairlines. */
+/* A plain list: no box around it, just a hairline between rows. The side margin lets row text line up with the headings. */
 @utility group-list {
-  @apply card overflow-hidden;
+  margin-inline: -0.75rem;
   & > li { position: relative; }
-  & > li + li::before { content: ""; position: absolute; top: 0; right: 0; left: 1rem; height: 1px; background: var(--c-line); }
+  & > li + li::before { content: ""; position: absolute; top: 0; right: 0.75rem; left: 0.75rem; height: 1px; background: var(--c-line); }
 }
 @utility row {
   display: flex;
@@ -122,7 +122,8 @@ textarea.field { field-sizing: content; resize: vertical; }
   min-height: 3.5rem;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
   text-align: left;
   transition: background-color var(--t-state) var(--ease-glide);
   &:hover { background: color-mix(in srgb, var(--c-sunken) 55%, transparent); }

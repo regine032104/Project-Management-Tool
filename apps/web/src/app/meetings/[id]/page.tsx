@@ -102,7 +102,7 @@ function ActionItems({ meeting }: { meeting: Meeting }) {
         {!items.length && <li className="px-4 py-4 text-[0.9375rem] text-muted">{all.length ? "Everything is done." : "No action items yet."}</li>}
       </ul>
       {canEdit && (
-        <form onSubmit={add} className="card mt-3 space-y-2.5 p-3">
+        <form onSubmit={add} className="mt-3 space-y-2.5">
           <input className="field" aria-label="Action item" placeholder="New action item" value={title} onChange={(e) => setTitle(e.target.value)} />
           <div className="flex flex-wrap gap-2">
             {data.members.length > 1 && <select aria-label="Person" className="field flex-1" value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Nobody yet</option>{data.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.full_name}</option>)}</select>}

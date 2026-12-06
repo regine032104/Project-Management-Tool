@@ -2,7 +2,10 @@
 
 export interface Mark { type: string; attrs?: Record<string, unknown> }
 export interface RichNode { type: string; attrs?: Record<string, unknown>; content?: RichNode[]; text?: string; marks?: Mark[] }
-export interface PageBody { v: 1; doc: RichNode; header: string; footer: string; pageNumbers: boolean }
+/** A note someone attached to a highlighted piece of a document. The highlight itself is a `comment` mark in the text. */
+export interface DocReply { author: string; body: string; at: string }
+export interface DocComment { id: string; author_id: string; author: string; body: string; at: string; quote: string; resolved?: boolean; replies?: DocReply[] }
+export interface PageBody { v: 1; doc: RichNode; header: string; footer: string; pageNumbers: boolean; comments?: DocComment[] }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const kids = (n: RichNode) => n.content ?? [];

@@ -12,3 +12,5 @@ export * from './pages';
 export * from './resources';
 export * from './cloud';
 export * from './seed';
+export * from './sample';
+export * from './sampleAssets';

@@ -45,7 +45,7 @@ function Transcript({ meeting, locked }: { meeting: Meeting; locked: boolean }) 
   return (
     <details className="rounded-xl border border-line p-3">
       <summary className="cursor-pointer font-semibold">Transcript notes</summary>
-      <div className="card space-y-2 p-3">
+      <div className="space-y-2">
         <textarea className="field min-h-40" aria-label="Transcript notes" readOnly={!canEdit || locked} placeholder="Paste or type a transcript here." value={text} onChange={(e) => setText(e.target.value)} />
         <div className="flex justify-end gap-2">
           {!!text.trim() && <CopyButton text={() => text} onError={() => {}} />}
@@ -124,7 +124,7 @@ export function Minutes({ meeting, document }: { meeting: Meeting; document?: Pa
 
   if (!page) {
     return (
-      <>{header}<div className="card rise mx-auto max-w-xl space-y-4 p-6 text-center">
+      <>{header}<div className="rise mx-auto max-w-xl space-y-4 py-6 text-center">
         <h2 className="text-xl font-bold">Minutes of meeting</h2>
         <p className="text-[0.9375rem] text-muted">Start with the standard sections filled from this meeting’s details, agenda, notes and action items. Anything not recorded is left blank. You can edit, move or remove every part.</p>
         {canEdit ? (

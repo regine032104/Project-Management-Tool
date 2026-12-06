@@ -1,4 +1,4 @@
-import { BOARD_GROUPS, byPosition, DUE_FILTERS, filterTasks, PRIORITIES, priorityLabel, progress, space, statusColors, STATUSES, type DueFilter, type Priority, type TaskFilter, type TaskStatus } from '@cohivra/shared';
+import { BOARD_GROUPS, byPosition, DUE_FILTERS, filterTasks, PRIORITIES, priorityLabel, progress, space, statusColors, statusFilters, STATUSES, type DueFilter, type Priority, type TaskFilter, type TaskStatus } from '@cohivra/shared';
 import { useWorkspace } from '@cohivra/shared/react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -55,7 +55,7 @@ export default function Projects() {
             <Segmented label="Board view" value={asked.board === 'kanban' ? 'kanban' : 'table'} onChange={(board) => set({ board })} options={BOARD_VIEWS} />
             <SearchField label="Search tasks" value={query} onChangeText={setQuery} />
             <FilterBar active={filtering} onClear={() => { setQuery(''); set({ status: '', priority: '', due: '', person: '' }); }}>
-              <Filter label="Status" value={asked.status ?? ''} onChange={(status) => set({ status })} options={[{ id: '', label: 'Any status' }, { id: 'open', label: 'Not done' }, ...STATUSES]} />
+              <Filter label="Status" value={asked.status ?? ''} onChange={(status) => set({ status })} options={statusFilters(asked.status)} />
               <Filter label="Priority" value={asked.priority ?? ''} onChange={(priority) => set({ priority })} options={[{ id: '', label: 'Any priority' }, ...PRIORITIES.map((p) => ({ id: p, label: priorityLabel(p) }))]} />
               <Filter label="Due date" value={asked.due ?? ''} onChange={(due) => set({ due })} options={DUE_FILTERS} />
               {data.members.length > 1 && <Filter label="Person" value={asked.person ?? ''} onChange={(person) => set({ person })} options={[{ id: '', label: 'Anyone' }, ...data.members.map((m) => ({ id: m.user_id, label: m.full_name }))]} />}

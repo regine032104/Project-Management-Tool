@@ -7,6 +7,8 @@ export type MeetingStatus = 'scheduled' | 'held' | 'cancelled';
 export type ReferenceType = 'article' | 'book' | 'conference' | 'report' | 'web';
 
 export interface Workspace { id: string; name: string; created_at: string }
+/** Someone invited by email who has not signed up yet. They join when they do. */
+export interface Invite { email: string; role: Role; created_at: string }
 export interface Member { id: string; workspace_id: string; user_id: string; role: Role; full_name: string; email: string }
 export interface Project { id: string; workspace_id: string; key: string; name: string; description: string; created_at: string; next_task_number?: number }
 export interface Sprint { id: string; workspace_id: string; project_id: string; name: string; goal: string; starts_on: string | null; ends_on: string | null; state: SprintState; created_at: string }

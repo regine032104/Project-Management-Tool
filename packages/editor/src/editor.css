@@ -1,28 +1,38 @@
 /* Plain CSS, so the same editor looks right in the web app and inside the phone app. Colors come from Cohivra's variables. */
-.ce-root { display: flex; flex-direction: column; height: clamp(18rem, 72dvh, 52rem); border-radius: 16px; background: var(--c-sunken); color: var(--c-ink); min-width: 0; }
+.ce-root { display: flex; flex-direction: column; height: var(--ce-height, clamp(18rem, 72dvh, 52rem)); border-radius: 16px; background: var(--c-sunken); color: var(--c-ink); min-width: 0; }
 .ce-root[data-full] { position: fixed; inset: 0; z-index: 80; height: auto; border-radius: 0; }
 .ce-loading { height: auto; padding: 24px; color: var(--c-muted); }
-.ce-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px; }
-.ce-toolbar { flex-shrink: 0; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 16px 16px 0 0; }
+.ce-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; }
+.ce-head { position: relative; display: flex; align-items: flex-start; flex-shrink: 0; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 16px 16px 0 0; }
+.ce-toolbar { flex: 1; min-width: 0; }
+.ce-head-min { justify-content: flex-end; border-radius: 12px 12px 0 0; }
+.ce-show { min-height: 26px; font-size: 12px; color: var(--c-muted); }
+.ce-options { padding: 4px 4px 0 0; }
+.ce-menu { position: absolute; z-index: 20; top: calc(100% - 2px); right: 6px; display: grid; min-width: 15rem; padding: 4px; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 12px; box-shadow: 0 8px 28px rgb(0 0 0 / .22); }
+.ce-item { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 4px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ce-item:hover, .ce-item:focus-visible { background: var(--c-sunken); outline: none; }
+.ce-item .ce-hint { margin-left: auto; font-size: 12px; }
+.ce-tick { display: inline-flex; width: 18px; justify-content: center; color: var(--c-accent); }
 .ce-panel { background: var(--c-accent-soft); }
 .ce-end { justify-content: flex-end; }
-.ce-sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--c-line); }
-.ce-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+.ce-sep { width: 1px; align-self: stretch; margin: 5px 3px; background: var(--c-line); }
+.ce-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 30px; min-height: 30px; padding: 0 7px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .ce-btn:hover { background: var(--c-sunken); }
 .ce-btn[aria-pressed='true'] { background: var(--c-accent-soft); color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); }
 .ce-btn:disabled { opacity: .4; cursor: default; }
 .ce-btn:focus-visible, .ce-select:focus-visible, .ce-input:focus-visible, .ce-swatch:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
 .ce-primary, .ce-primary:hover { background: var(--c-accent); color: var(--c-accent-ink); font-weight: 600; }
-.ce-select, .ce-input { min-height: 36px; border: 1px solid var(--c-line); border-radius: 9px; background: var(--c-surface); color: var(--c-ink); font: inherit; font-size: 14px; padding: 0 8px; }
+.ce-select, .ce-input { min-height: 30px; border: 1px solid var(--c-line); border-radius: 7px; background: var(--c-surface); color: var(--c-ink); font: inherit; font-size: 13px; padding: 0 6px; }
 .ce-input { flex: 1 1 10rem; min-width: 0; }
-.ce-color { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 9px; font-weight: 700; cursor: pointer; border-bottom: 3px solid var(--c-accent); }
+.ce-color { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 7px; font-size: 13px; font-weight: 700; cursor: pointer; border-bottom: 3px solid var(--c-accent); }
 .ce-color input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .ce-mark { background: #fff2a8; color: #111; padding: 0 3px; border-radius: 3px; }
 .ce-hint { font-size: 13px; color: var(--c-muted); padding: 0 6px; margin: 0; }
-.ce-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+.ce-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; }
 .ce-scroll:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
 /* The page stays white, as a printed document would, in light and dark. */
-.ce-page { --ce-margin: clamp(18px, 6vw, 64px); --ce-page-gap: 16px; position: relative; max-width: var(--ce-page-width, 820px); margin: 0 auto; background: #fff; color: #16181f; color-scheme: light; border-radius: 4px; box-shadow: 0 2px 14px rgb(0 0 0 / .14); padding: var(--ce-margin); display: flex; flex-direction: column; }
+/* A sheet of US Letter paper (8.5 in wide) with one inch margins, on a grey desk, as in Word. */
+.ce-page { --ce-margin: clamp(20px, 8.5vw, 96px); --ce-page-gap: 18px; position: relative; max-width: var(--ce-page-width, 816px); margin: 4px auto 24px; background: #fff; color: #16181f; color-scheme: light; border-radius: 0; box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 2px 8px rgb(0 0 0 / .16); padding: var(--ce-margin); display: flex; flex-direction: column; }
 .ce-page > div:not(.ce-foot) { flex: 1; display: flex; flex-direction: column; }
 .ce-foot { display: flex; justify-content: flex-end; margin-top: 24px; }
 .ce-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #6b7080; white-space: nowrap; }
@@ -56,9 +66,18 @@
 .ce-figure[data-align='center'] { justify-content: center; }
 .ce-figure[data-align='right'] { justify-content: flex-end; }
 .ce-picture { position: relative; }
-.ce-figure img { display: block; width: 100%; height: auto; border-radius: 3px; }
+/* A picture can be dragged anywhere on the page; it sits in front of the text. */
+.ce-placed { position: relative; }
+.ce-placed[data-moving] { z-index: 3; filter: drop-shadow(0 6px 14px rgb(0 0 0 / .28)); }
+.ce-figure img { display: block; width: 100%; height: auto; border-radius: 3px; user-select: none; -webkit-user-drag: none; }
 .ce-content[contenteditable='true'] .ce-figure img { cursor: grab; }
 .ce-content[contenteditable='true'] .ce-figure img:active { cursor: grabbing; }
+.ce-figure[data-selected] img { touch-action: none; }
+.ce-tools { position: absolute; z-index: 2; top: 6px; left: 6px; display: flex; gap: 4px; }
+.ce-grip, .ce-chip { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: #1565c0; color: #fff; font: inherit; font-size: 12px; font-weight: 600; line-height: 1; box-shadow: 0 1px 4px rgb(0 0 0 / .3); user-select: none; }
+.ce-grip { padding: 0; font-size: 16px; cursor: move; }
+.ce-chip { cursor: pointer; }
+.ce-chip:hover { background: #0d47a1; }
 .ce-figure[data-selected] img { outline: 3px solid #1565c0; outline-offset: 2px; }
 .ce-resize { position: absolute; display: grid; place-items: center; width: 22px; height: 22px; touch-action: none; user-select: none; }
 .ce-resize::before { content: ''; width: 11px; height: 11px; background: #1565c0; border: 2px solid white; border-radius: 3px; }
@@ -84,11 +103,38 @@
   height: var(--ce-page-gap);
   transform: none;
   background: var(--c-sunken);
-  box-shadow: inset 0 2px 4px rgb(0 0 0 / .12);
+  /* The grey desk showing between two sheets, with a soft edge where each sheet ends. */
+  box-shadow: inset 0 5px 5px -4px rgb(0 0 0 / .3), inset 0 -5px 5px -4px rgb(0 0 0 / .3);
 }
 .ce-content > .ce-break.ProseMirror-selectednode::after { box-shadow: inset 0 0 0 2px #1565c0; }
 .ce-content p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: #8a8f9e; pointer-events: none; }
-.ce-status { padding: 6px 14px 10px; font-size: 12px; color: var(--c-muted); text-align: right; }
+.ce-body { display: flex; flex: 1; min-height: 0; }
+.ce-body > .ce-scroll { flex: 1; min-width: 0; }
+.ce-comment { background: rgb(255 208 0 / .4); border-bottom: 2px solid rgb(214 150 0 / .85); cursor: pointer; }
+::highlight(ce-pending) { background: rgb(255 208 0 / .6); color: #16181f; }
+.ce-addcomment { position: fixed; z-index: 70; width: 36px; height: 36px; min-width: 0; padding: 0; justify-content: center; border-radius: 50%; box-shadow: 0 4px 14px rgb(0 0 0 / .25); }
+.ce-comments { display: flex; flex-direction: column; flex-shrink: 0; width: 17.5rem; overflow: auto; overscroll-behavior: contain; padding: 8px 14px 14px; background: var(--c-surface); border-left: 1px solid var(--c-line); font-size: 13px; line-height: 1.4; }
+.ce-comments-title { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.ce-card { display: grid; gap: 6px; padding: 10px 0 10px 10px; border-top: 1px solid var(--c-line); border-left: 3px solid transparent; margin-left: -10px; }
+.ce-card[data-active] { border-left-color: var(--c-accent); }
+.ce-by { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin: 0; }
+.ce-by span { color: var(--c-muted); font-size: 12px; }
+.ce-quote { margin: 0; padding: 0 0 0 8px; border: 0; border-left: 2px solid rgb(214 150 0 / .85); background: none; color: var(--c-muted); font: inherit; text-align: left; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+button.ce-quote { cursor: pointer; }
+button.ce-quote:hover { color: var(--c-ink); }
+.ce-said { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ce-reply { display: grid; gap: 2px; padding-left: 10px; border-left: 1px solid var(--c-line); }
+.ce-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ce-comments textarea.ce-input { width: 100%; resize: vertical; font: inherit; }
+.ce-comments input.ce-input { width: 100%; }
+.ce-resolved { margin-top: 8px; border-top: 1px solid var(--c-line); color: var(--c-muted); }
+.ce-resolved summary { cursor: pointer; padding: 8px 0; }
+.ce-resolved .ce-card { opacity: .75; }
+.ce-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; flex-shrink: 0; padding: 2px 10px; font-size: 12px; color: var(--c-muted); background: var(--c-surface); border: 1px solid var(--c-line); border-top: 0; border-radius: 0 0 16px 16px; }
+.ce-zoom { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.ce-zoom .ce-btn { min-width: 26px; min-height: 26px; padding: 0 5px; font-size: 15px; }
+.ce-zoom .ce-percent { min-width: 48px; font-size: 12px; }
+.ce-zoom input[type='range'] { width: 110px; accent-color: var(--c-accent); }
 .ce-modal { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgb(0 0 0 / .6); }
 .ce-annotator { display: flex; flex-direction: column; width: min(1100px, 100%); max-height: 100%; overflow: auto; border-radius: 16px; background: var(--c-surface); color: var(--c-ink); padding: 6px; }
 .ce-stage { display: flex; justify-content: center; padding: 8px; background: var(--c-sunken); border-radius: 10px; }
@@ -101,11 +147,16 @@
   .ce-toolbar { flex-wrap: nowrap; overflow-x: auto; }
   .ce-toolbar > * { flex: none; }
   .ce-scroll { padding: 8px; }
-  .ce-btn, .ce-select, .ce-input { min-height: 42px; }
+  /* On a phone the comments sit under the page instead of beside it. */
+  .ce-body { flex-direction: column; }
+  .ce-comments { width: auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--c-line); }
+  .ce-btn, .ce-select, .ce-input { min-height: 38px; }
+  .ce-show { min-height: 34px; }
 }
 @media print {
-  .ce-toolbar, .ce-panel, .ce-status { display: none !important; }
-  .ce-root, .ce-scroll { background: none; padding: 0; overflow: visible; height: auto; display: block; }
+  .ce-head, .ce-toolbar, .ce-panel, .ce-status, .ce-comments, .ce-addcomment { display: none !important; }
+  .ce-comment { background: none; border: 0; }
+  .ce-root, .ce-scroll, .ce-body { background: none; padding: 0; overflow: visible; height: auto; display: block; }
   .ce-root[data-full] { position: static; }
   .ce-page { display: block; box-shadow: none; max-width: none; padding: 0; zoom: 1 !important; }
   .ce-content { padding: 0; }

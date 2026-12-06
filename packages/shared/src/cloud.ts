@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { safeFileName, uuid, type CohivraStore } from './store';
-import type { Member, Snapshot, TableName, Workspace } from './types';
+import type { Invite, Member, Snapshot, TableName, Workspace } from './types';
 
 const TABLES: TableName[] = ['projects', 'sprints', 'tasks', 'comments', 'meetings', 'recordings', 'documents', 'library_references', 'pages'];
 const PAGE = 1000;
@@ -9,6 +9,12 @@ export async function listWorkspaces(db: SupabaseClient): Promise<Workspace[]> {
   const { data, error } = await db.from('workspaces').select('id,name,created_at').order('created_at');
   if (error) throw new Error(error.message);
   return data as Workspace[];
+}
+
+/** Joins the workspaces that invited this person's confirmed email address. Safe to call on every sign-in. */
+export async function claimInvites(db: SupabaseClient): Promise<number> {
+  const { data, error } = await db.rpc('claim_invites');
+  return error ? 0 : Number(data) || 0;
 }
 
 export async function createWorkspace(db: SupabaseClient, name: string): Promise<void> {
@@ -78,7 +84,13 @@ export function createCloudStore(db: SupabaseClient, workspace: Workspace, userI
       check(await db.from('page_bodies').delete().eq('id', id));
     },
     async addMember(email, role) {
-      check(await db.rpc('add_member_by_email', { target_workspace: workspace.id, member_email: email, member_role: role }));
+      check(await db.rpc('invite_by_email', { target_workspace: workspace.id, member_email: email, member_role: role }));
+    },
+    async invites() {
+      return (check(await db.from('workspace_invites').select('email,role,created_at').eq('workspace_id', workspace.id).order('created_at')) ?? []) as Invite[];
+    },
+    async cancelInvite(email) {
+      check(await db.from('workspace_invites').delete().eq('workspace_id', workspace.id).eq('email', email));
     },
     subscribe(onChange) {
       const channel = db.channel(`workspace:${workspace.id}:${uuid()}`);

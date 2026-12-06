@@ -7,6 +7,7 @@
   ],
   "scripts": {
     "web": "npm run dev -w @cohivra/web",
+    "web:online": "node -e \"process.env.NEXT_PUBLIC_COHIVRA_CLOUD='1';require('child_process').spawn('npm run web',{stdio:'inherit',shell:true})\"",
     "mobile": "npm run start -w @cohivra/mobile",
     "build:web": "npm run build -w @cohivra/web",
     "lint": "npm run lint -w @cohivra/web",

@@ -11,6 +11,15 @@
       "port": 3000
     },
     {
+      "name": "cohivra-web-online",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "web:online"
+      ],
+      "port": 3000
+    },
+    {
       "name": "cohivra-web-demo",
       "runtimeExecutable": "node",
       "runtimeArgs": [

@@ -1,15 +1,16 @@
 'use client';
-import { countWords, type PageBody, type RichNode } from '@cohivra/shared';
+import { countWords, uuid, type DocComment, type PageBody, type RichNode } from '@cohivra/shared';
 import type { Editor } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { Annotator } from './Annotator';
 import { extensions } from './extensions';
 import { layoutPages } from './pages';
+import { CommentButton, CommentPanel, highlight, unhighlight, type Commenter, type Picked } from './Remarks';
 
 const FONTS = ['Calibri', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Courier New'];
 const SIZES = [10, 11, 12, 14, 16, 18, 24, 32, 48];
-const ZOOMS = [0.75, 0.9, 1, 1.25, 1.5];
+const ZOOMS = [0.5, 0.75, 0.9, 1, 1.25, 1.5, 2];
 
 export interface RichEditorProps {
   initial: PageBody;
@@ -20,6 +21,11 @@ export interface RichEditorProps {
   appendRef?: Ref<(content: RichNode[]) => boolean>;
   /** A picture handed in from outside, such as the phone's photo picker. A new `key` inserts it. */
   incoming?: { key: number; src: string } | null;
+  /**
+   * Who is reading. When given, they can select words and comment on them, reply and resolve, even if the text itself
+   * cannot be changed.
+   */
+  commenter?: Commenter;
 }
 
 const readImage = (file: Blob) => new Promise<string>((resolve, reject) => {
@@ -46,10 +52,13 @@ const essence = (doc: RichNode) => {
   return JSON.stringify(content);
 };
 
-export function RichEditor({ initial, onChange, editable = true, placeholder, incoming, showWordCount = true, appendRef }: RichEditorProps) {
-  const [pageNumbers, setPageNumbers] = useState(initial.pageNumbers);
+export function RichEditor({ initial, onChange, editable = true, placeholder, incoming, showWordCount = true, appendRef, commenter }: RichEditorProps) {
+  // The page numbers choice is kept as saved; it has no switch on the page any more.
+  const pageNumbers = initial.pageNumbers;
   const [zoom, setZoom] = useState(1);
   const [full, setFull] = useState(false);
+  // Like Word's ribbon options: the toolbar can be tucked away, and Esc brings it back.
+  const [toolbar, setToolbar] = useState(true);
   const [finding, setFinding] = useState(false);
   const [linking, setLinking] = useState<string | null>(null);
   const [drawing, setDrawing] = useState<{ pos: number; src: string; original: string | null; notes: string[] } | null>(null);
@@ -57,8 +66,16 @@ export function RichEditor({ initial, onChange, editable = true, placeholder, in
   latest.current = { pageNumbers, onChange };
   const self = useRef<Editor | null>(null);
   const paper = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const zoomNow = useRef(zoom);
+  zoomNow.current = zoom;
   const opened = useRef<string | null>(null);
   const touched = useRef(false);
+  // The comments are kept with the document. The ref is current the moment one changes; the state draws them.
+  const note = useRef<DocComment[]>(initial.comments ?? []);
+  const [comments, setComments] = useState<DocComment[]>(note.current);
+  const [composing, setComposing] = useState<Picked | null>(null);
+  const kept = () => (note.current.length ? note.current : undefined);
 
   const editor = useEditor({
     extensions: extensions(placeholder),
@@ -70,7 +87,7 @@ export function RichEditor({ initial, onChange, editable = true, placeholder, in
       opened.current ??= essence(e.schema.nodeFromJSON(initial.doc).toJSON() as RichNode);
       if (!touched.current && essence(doc) === opened.current) return;
       touched.current = true;
-      latest.current.onChange({ ...initial, doc, pageNumbers: latest.current.pageNumbers });
+      latest.current.onChange({ ...initial, doc, pageNumbers: latest.current.pageNumbers, comments: kept() });
     },
     editorProps: {
       attributes: { class: 'ce-content', spellcheck: 'true', 'aria-label': 'Document text' },
@@ -97,6 +114,35 @@ export function RichEditor({ initial, onChange, editable = true, placeholder, in
   });
   self.current = editor;
 
+  /** Sends the document out as it is now. Used when only a comment changed and the text did not. */
+  function emit(e: Editor) {
+    touched.current = true;
+    latest.current.onChange({ ...initial, doc: e.getJSON() as RichNode, pageNumbers: latest.current.pageNumbers, comments: kept() });
+  }
+  function setNotes(e: Editor, next: DocComment[], text?: () => void) {
+    note.current = next;
+    text?.();
+    setComments(next);
+    emit(e);
+  }
+  const addComment = (body: string) => {
+    if (!editor || !commenter || !composing) return;
+    const id = uuid();
+    const entry: DocComment = { id, author_id: commenter.id, author: commenter.name, body, at: new Date().toISOString(), quote: composing.quote };
+    setNotes(editor, [...note.current, entry], () => highlight(editor, composing.from, composing.to, id));
+    // The words are marked now, so the Comment button has no more to offer.
+    editor.commands.setTextSelection(composing.to);
+    setComposing(null);
+  };
+  const replyTo = (id: string, body: string) => {
+    if (!editor || !commenter) return;
+    const reply = { author: commenter.name, body, at: new Date().toISOString() };
+    setNotes(editor, note.current.map((c) => (c.id === id ? { ...c, replies: [...(c.replies ?? []), reply] } : c)));
+  };
+  // A finished comment keeps its words but no longer marks the text.
+  const resolve = (id: string) => editor && setNotes(editor, note.current.map((c) => (c.id === id ? { ...c, resolved: true } : c)), () => unhighlight(editor, id));
+  const discard = (id: string) => editor && setNotes(editor, note.current.filter((c) => c.id !== id), () => unhighlight(editor, id));
+
   useImperativeHandle(appendRef, () => (content) =>
     !!editor?.isEditable && editor.commands.insertContentAt(editor.state.doc.content.size, content, { updateSelection: false }), [editor]);
   useEffect(() => { editor?.setEditable(editable); }, [editor, editable]);
@@ -106,24 +152,83 @@ export function RichEditor({ initial, onChange, editable = true, placeholder, in
   useEffect(() => {
     if (editor && incoming) editor.chain().focus().insertContent([{ type: 'image', attrs: { src: incoming.src } }, { type: 'paragraph' }]).run();
   }, [editor, incoming]);
+  // The small "Mark up" button on a picture, or a double click on it, opens the drawing window.
   useEffect(() => {
-    if (!full) return;
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setFull(false); };
+    if (!editor) return;
+    const dom = editor.view.dom;
+    const open = (e: Event) => {
+      const pos = (e as CustomEvent<number>).detail;
+      const node = editor.state.doc.nodeAt(pos);
+      if (node?.type.name === 'image') setDrawing({ pos, src: String(node.attrs.src), original: (node.attrs.original as string | null) ?? null, notes: (node.attrs.notes as string[] | undefined) ?? [] });
+    };
+    dom.addEventListener('cohivra-markup', open);
+    return () => dom.removeEventListener('cohivra-markup', open);
+  }, [editor]);
+  // Over the page, Ctrl + wheel (or a pinch on a touchpad) zooms the document, and the browser's own zoom stays off so nothing else on the screen moves. The plain wheel scrolls as usual.
+  useEffect(() => {
+    const area = scroller.current;
+    if (!area) return;
+    let spent = 0;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      // A touchpad sends many small movements; a step is taken for each full notch.
+      spent += e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
+      clearTimeout(idle);
+      idle = setTimeout(() => { spent = 0; }, 250);
+      if (Math.abs(spent) < 40) return;
+      const at = ZOOMS.indexOf(zoomNow.current);
+      const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, at + (spent < 0 ? 1 : -1)))];
+      spent = 0;
+      if (next === zoomNow.current) return;
+      const ratio = next / zoomNow.current;
+      const top = area.scrollTop;
+      setZoom(next);
+      // Stay on the same part of the document.
+      requestAnimationFrame(() => requestAnimationFrame(() => { area.scrollTop = top * ratio; }));
+    };
+    area.addEventListener('wheel', wheel, { passive: false });
+    return () => { area.removeEventListener('wheel', wheel); clearTimeout(idle); };
+  }, [editor]);
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      // The picture markup window uses Esc to close itself.
+      if (e.key !== 'Escape' || drawing) return;
+      // First, Esc lets go of a selected picture.
+      if (editor?.isActive('image')) { editor.commands.focus(editor.state.selection.to); return; }
+      if (!full && toolbar) return;
+      if (!toolbar) setToolbar(true);
+      else setFull(false);
+    };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [full]);
+  }, [editor, full, toolbar, drawing]);
 
-  function changePageNumbers(checked: boolean) {
-    setPageNumbers(checked);
-    if (editor) onChange({ ...initial, doc: editor.getJSON() as RichNode, pageNumbers: checked });
+  /** Clicking the grey space or the page margin lets go of a selected picture. */
+  function letGo(e: ReactPointerEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement;
+    if (!editor?.isActive('image') || e.button !== 0) return;
+    if (target !== e.currentTarget && !target.classList.contains('ce-page')) return;
+    if (target === e.currentTarget && e.nativeEvent.offsetX >= e.currentTarget.clientWidth) return; // the scroll bar
+    editor.commands.focus(editor.state.selection.to);
   }
 
   if (!editor) return <div className="ce-root ce-loading">Opening the editor…</div>;
 
   return (
     <div className="ce-root" data-full={full || undefined}>
-      {editable && <Toolbar editor={editor} zoom={zoom} setZoom={setZoom} full={full} setFull={setFull} onFind={() => setFinding(!finding)} onLink={() => setLinking(editor.getAttributes('link').href ?? '')} />}
-      {editable && <Context editor={editor} onDraw={setDrawing} />}
+      {editable && (toolbar ? (
+        <div className="ce-head">
+          <Toolbar editor={editor} full={full} setFull={setFull} onFind={() => setFinding(!finding)} onLink={() => setLinking(editor.getAttributes('link').href ?? '')} />
+          <ToolbarOptions onHide={() => setToolbar(false)} />
+        </div>
+      ) : (
+        <div className="ce-head ce-head-min">
+          <button type="button" className="ce-btn ce-show" title="Show toolbar (Esc)" onClick={() => setToolbar(true)}><Icon d={ICONS.chevron} />Show toolbar <span className="ce-hint">Esc</span></button>
+        </div>
+      ))}
+      {editable && <Context editor={editor} />}
       {finding && <Find editor={editor} onClose={() => setFinding(false)} />}
       {linking !== null && (
         <form className="ce-bar ce-panel" onSubmit={(e) => {
@@ -139,17 +244,19 @@ export function RichEditor({ initial, onChange, editable = true, placeholder, in
           <button type="button" className="ce-btn" onClick={() => setLinking(null)}>Cancel</button>
         </form>
       )}
-      <div className="ce-scroll" role="region" aria-label="Document pages" tabIndex={0}>
-        <div className="ce-page" ref={paper} style={{ zoom }}>
-          <EditorContent editor={editor} />
-          {(editable || pageNumbers) && (
-            <div className="ce-foot">
-              <label className="ce-check"><input type="checkbox" disabled={!editable} checked={pageNumbers} onChange={(e) => changePageNumbers(e.target.checked)} /> Page numbers</label>
-            </div>
-          )}
+      <div className="ce-body">
+        <div className="ce-scroll" ref={scroller} onPointerDown={letGo} role="region" aria-label="Document pages" tabIndex={0}>
+          <div className="ce-page" ref={paper} style={{ zoom }}>
+            <EditorContent editor={editor} />
+          </div>
         </div>
+        {(comments.length > 0 || composing) && (
+          <CommentPanel editor={editor} comments={comments} composing={composing} me={commenter}
+            onAdd={addComment} onCancel={() => setComposing(null)} onReply={replyTo} onResolve={resolve} onDelete={discard} />
+        )}
       </div>
-      {showWordCount && <Status editor={editor} />}
+      {commenter && !composing && <CommentButton editor={editor} onPick={setComposing} />}
+      <Status editor={editor} showWords={showWordCount} zoom={zoom} setZoom={setZoom} />
       {drawing && (
         <Annotator src={drawing.src} original={drawing.original} notes={drawing.notes} onClose={() => setDrawing(null)}
           onSave={(result) => {
@@ -162,10 +269,36 @@ export function RichEditor({ initial, onChange, editable = true, placeholder, in
   );
 }
 
-function Status({ editor }: { editor: Editor }) {
+/** Like Word's bar at the bottom: which page you are on, the word count, and the zoom. */
+function Status({ editor, showWords, zoom, setZoom }: { editor: Editor; showWords: boolean; zoom: number; setZoom: (z: number) => void }) {
   const words = useEditorState({ editor, selector: ({ editor: e }) => countWords(e.getText({ blockSeparator: ' ' })) });
   const characters = useEditorState({ editor, selector: ({ editor: e }) => e.storage.characterCount.characters() as number });
-  return <div className="ce-status">{words} {words === 1 ? 'word' : 'words'} · {characters} characters · No limit</div>;
+  const pages = useEditorState({
+    editor,
+    selector: ({ editor: e }) => {
+      let total = 1;
+      let before = 0;
+      e.state.doc.forEach((node, offset) => {
+        if (node.type.name !== 'pageBreak') return;
+        total += 1;
+        if (offset < e.state.selection.from) before += 1;
+      });
+      return `${before + 1} of ${total}`;
+    },
+  });
+  const at = Math.max(0, ZOOMS.indexOf(zoom));
+  return (
+    <div className="ce-status">
+      <span>Page {pages}</span>
+      {showWords && <span>{words} {words === 1 ? 'word' : 'words'} · {characters} characters · No limit</span>}
+      <div className="ce-zoom">
+        <button type="button" className="ce-btn" aria-label="Zoom out" title="Zoom out" disabled={at === 0} onClick={() => setZoom(ZOOMS[at - 1])}>−</button>
+        <input type="range" aria-label="Zoom" title="Hold Ctrl and turn the mouse wheel over the page to zoom." min={0} max={ZOOMS.length - 1} step={1} value={at} onChange={(e) => setZoom(ZOOMS[Number(e.target.value)])} />
+        <button type="button" className="ce-btn" aria-label="Zoom in" title="Zoom in" disabled={at === ZOOMS.length - 1} onClick={() => setZoom(ZOOMS[at + 1])}>+</button>
+        <button type="button" className="ce-btn ce-percent" aria-label="Back to 100 percent" title="Back to 100%" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+      </div>
+    </div>
+  );
 }
 
 function Btn({ label, onClick, active, disabled, children }: { label: string; onClick: () => void; active?: boolean; disabled?: boolean; children: ReactNode }) {
@@ -173,8 +306,9 @@ function Btn({ label, onClick, active, disabled, children }: { label: string; on
   return <button type="button" className="ce-btn" title={label} aria-label={label} aria-pressed={active} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{children}</button>;
 }
 
-const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const ICONS = {
+  chevron: 'm6 9 6 6 6-6', check: 'm5 12 5 5L20 7',
   undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3', redo: 'm15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3',
   left: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', right: 'M4 6h16M10 10h10M4 14h16M10 18h10', justify: 'M4 6h16M4 10h16M4 14h16M4 18h16',
   bullets: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', numbers: 'M10 6h10M10 12h10M10 18h10M4 4h1v4M4 14h2l-2 4h2', checks: 'm3 7 2 2 3-4M3 17l2 2 3-4M12 7h9M12 17h9',
@@ -183,7 +317,32 @@ const ICONS = {
   table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14', find: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14Zm5 12 4 4', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', page: 'M6 3h12v6M6 15v6h12v-6M3 12h18',
 };
 
-function Toolbar({ editor, zoom, setZoom, full, setFull, onFind, onLink }: { editor: Editor; zoom: number; setZoom: (z: number) => void; full: boolean; setFull: (f: boolean) => void; onFind: () => void; onLink: () => void }) {
+/** The small arrow at the end of the toolbar, with the same two choices as Word's ribbon options. */
+function ToolbarOptions({ onHide }: { onHide: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); };
+  }, [open]);
+  return (
+    <div className="ce-options" ref={box}>
+      <button type="button" className="ce-btn" title="Toolbar options" aria-label="Toolbar options" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon d={ICONS.chevron} /></button>
+      {open && (
+        <div className="ce-menu" role="menu" aria-label="Toolbar options">
+          <button type="button" role="menuitemradio" aria-checked="true" className="ce-item" onClick={() => setOpen(false)}><span className="ce-tick"><Icon d={ICONS.check} /></span>Always show toolbar</button>
+          <button type="button" role="menuitemradio" aria-checked="false" className="ce-item" onClick={() => { setOpen(false); onHide(); }}><span className="ce-tick" />Hide toolbar<span className="ce-hint">Esc brings it back</span></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Toolbar({ editor, full, setFull, onFind, onLink }: { editor: Editor; full: boolean; setFull: (f: boolean) => void; onFind: () => void; onLink: () => void }) {
   const picker = useRef<HTMLInputElement>(null);
   const s = useEditorState({
     editor,
@@ -255,7 +414,6 @@ function Toolbar({ editor, zoom, setZoom, full, setFull, onFind, onLink }: { edi
       <Btn label="Divider line" onClick={() => chain().setHorizontalRule().run()}>—</Btn>
       <span className="ce-sep" />
       <Btn label="Find and replace" onClick={onFind}><Icon d={ICONS.find} /></Btn>
-      <select className="ce-select" aria-label="Zoom" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>{ZOOMS.map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}</select>
       <Btn label={full ? 'Leave full screen' : 'Full screen'} active={full} onClick={() => setFull(!full)}><Icon d={ICONS.full} /></Btn>
     </div>
   );
@@ -300,44 +458,16 @@ function moveSection(editor: Editor, direction: -1 | 1) {
   }
 }
 
-/** Moves the selected picture past the block above or below it. */
-function moveBlock(editor: Editor, direction: -1 | 1) {
-  const { doc, selection, tr } = editor.state;
-  const index = selection.$from.index(0);
-  const other = index + direction;
-  if (selection.$from.depth > 0 || other < 0 || other >= doc.childCount) return;
-  const node = doc.child(index);
-  const from = selection.from;
-  const target = direction < 0 ? from - doc.child(other).nodeSize : from + doc.child(other).nodeSize;
-  editor.view.dispatch(tr.delete(from, from + node.nodeSize).insert(target, node));
-  editor.chain().focus().setNodeSelection(target).scrollIntoView().run();
-}
-
-function Context({ editor, onDraw }: { editor: Editor; onDraw: (d: { pos: number; src: string; original: string | null; notes: string[] }) => void }) {
+/** Tools for a table or a heading, shown under the toolbar. A picture has its own small buttons on the picture itself. */
+function Context({ editor }: { editor: Editor }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
-      image: e.isActive('image') ? { ...e.getAttributes('image'), pos: e.state.selection.from } as { pos: number; src: string; width: number; align: string; original: string | null; notes: string[] } : null,
       table: e.isActive('table'),
       heading: e.isActive('heading'),
     }),
   });
   const chain = () => editor.chain().focus();
-  if (s.image) {
-    const image = s.image;
-    const set = (attrs: Record<string, unknown>) => chain().updateAttributes('image', attrs).run();
-    return (
-      <div className="ce-bar ce-panel" aria-label="Picture tools">
-        <Btn label="Mark up picture" onClick={() => onDraw({ pos: image.pos, src: image.src, original: image.original, notes: image.notes ?? [] })}>Mark up</Btn>
-        {[25, 50, 75, 100].map((w) => <Btn key={w} label={`Width ${w} percent`} active={image.width === w} onClick={() => set({ width: w })}>{w}%</Btn>)}
-        {['left', 'center', 'right'].map((a) => <Btn key={a} label={`Place ${a}`} active={image.align === a} onClick={() => set({ align: a })}><Icon d={ICONS[a as 'left']} /></Btn>)}
-        <Btn label="Move picture up" onClick={() => moveBlock(editor, -1)}>↑</Btn>
-        <Btn label="Move picture down" onClick={() => moveBlock(editor, 1)}>↓</Btn>
-        <Btn label="Add a caption" onClick={() => { const end = editor.state.selection.to; chain().insertContentAt(end, { type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'Caption', marks: [{ type: 'italic' }] }] }).setTextSelection({ from: end + 1, to: end + 8 }).run(); }}>Caption</Btn>
-        <Btn label="Remove picture" onClick={() => chain().deleteSelection().run()}>Remove</Btn>
-      </div>
-    );
-  }
   if (s.table) {
     return (
       <div className="ce-bar ce-panel" aria-label="Table tools">
